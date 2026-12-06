@@ -4,7 +4,7 @@ signal available(url: String, version: String)
 signal completed
 
 const REPOSITORY := "mortal2424/windy-islands"
-const VERSION_CODE := 2
+const VERSION_CODE := 3
 
 var request := HTTPRequest.new()
 var busy := false
