@@ -18,6 +18,15 @@ void fragment() {
 	vec3 x = texture(ground_map, world_position.zy * frequency).rgb;
 	vec3 y = texture(ground_map, world_position.xz * frequency).rgb;
 	vec3 z = texture(ground_map, world_position.xy * frequency).rgb;
-	ALBEDO = (x * blend.x + y * blend.y + z * blend.z) * tint.rgb;
-	ROUGHNESS = 0.91;
+	vec3 colored = x * blend.x + y * blend.y + z * blend.z;
+	float relief = dot(colored,vec3(0.31,0.52,0.17));
+	vec3 tangent = normalize(dFdx(VERTEX));
+	vec3 bitangent = normalize(dFdy(VERTEX));
+	vec3 regular = normalize(NORMAL);
+	tangent -= regular*dot(regular,tangent);
+	bitangent -= regular*dot(regular,bitangent);
+	NORMAL = normalize(regular-clamp(dFdx(relief),-0.17,0.17)*tangent*0.42-clamp(dFdy(relief),-0.17,0.17)*bitangent*0.42);
+	ALBEDO = colored*tint.rgb;
+	AO = 0.81+0.19*smoothstep(0.06,0.69,relief);
+	ROUGHNESS = mix(0.98,0.78,relief);
 }

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c2v7c8nogjyik"
-path="res://.godot/imported/fibers.png-8e02bd04dd9f0e54d49f55101bb4785e.ctex"
+uid="uid://b4bb7q6oc33lf"
+path="res://.godot/imported/app-icon.png-109d37bd235ec2150fe59f79f2dddec5.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/fibers.png"
-dest_files=["res://.godot/imported/fibers.png-8e02bd04dd9f0e54d49f55101bb4785e.ctex"]
+source_file="res://art/app-icon.png"
+dest_files=["res://.godot/imported/app-icon.png-109d37bd235ec2150fe59f79f2dddec5.ctex"]
 
 [params]
 

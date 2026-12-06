@@ -81,7 +81,7 @@ func _ready() -> void:
 	camera.fov = 61
 	add_child(portrait_light)
 	portrait_light.light_color = Color("#ffe0ac")
-	portrait_light.light_energy = 1.35
+	portrait_light.light_energy = 1.10
 	portrait_light.omni_range = 4.1
 	portrait_light.hide()
 	camera.position = hero.position + Vector3(0, 5, 8)
@@ -145,8 +145,8 @@ func build_world() -> void:
 	sky.shader = preload("res://sky.gdshader")
 	env.sky.sky_material = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#d7eaff")
-	env.ambient_light_energy = 0.36
+	env.ambient_light_color = Color("#c6d6ec")
+	env.ambient_light_energy = 0.42
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
@@ -156,16 +156,18 @@ func build_world() -> void:
 	env.fog_light_color = Color("#94b8d3")
 	env.fog_density = 0.035
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 30
-	env.fog_depth_end = 95
+	env.fog_depth_begin = 38
+	env.fog_depth_end = 116
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-46, -32, 0)
-	sun.light_color = Color("#fff2d2")
-	sun.light_energy = 0.69
-	sun.shadow_blur = 1.7
+	sun.light_color = Color("#ffe8c5")
+	sun.light_energy = 0.78
+	sun.shadow_blur = 2.15
+	sun.directional_shadow_max_distance = 68.0
 	sun.shadow_enabled = true
 	add_child(sun)
-	sails = VILLAGE.new(self).plant_scene()
+	var village := VILLAGE.new(self)
+	sails = village.plant_scene()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 811
 	for index in range(17):
@@ -196,17 +198,35 @@ func build_world() -> void:
 	beacon = cylinder(self,LIGHTHOUSE+Vector3.UP*6.8,0.77,0.77,0.62,Color("#65788d"))
 	cylinder(self,LIGHTHOUSE+Vector3.UP*7.42,0.05,1.06,0.79,TEAL)
 	var cave := Vector3(19,0,-12.25)
-	for index in range(5):
-		oval(self,cave+Vector3(index*1.35-2.55,2.2,-1.05),Vector3(2.84,4.7,2.88),STONE.darkened(0.09*(index%3)))
-	var waterfall := StandardMaterial3D.new()
-	waterfall.albedo_color = Color("#72cce3bc")
-	waterfall.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	waterfall.roughness = 0.16
-	waterfall.emission_enabled = true
-	waterfall.emission = Color("#377c9c")
-	for index in range(8):
-		var stream := block(self,cave+Vector3(-2.6+index*0.19,0.52,0.71),Vector3(0.25,5.2+index*0.12,0.19),Color.WHITE)
+	var grotto_stone := village.stone
+	for index in range(15):
+		var column := float(index%5)
+		var tier := float(index/5)
+		var location := cave+Vector3(column*1.29-2.78,0.55+tier*1.13,-1.41-rng.randf_range(0,0.5))
+		var rock := cylinder(self,location,0.52,0.79,1.45,STONE,7)
+		rock.scale = Vector3(rng.randf_range(1.04,1.48),rng.randf_range(0.82,1.30),rng.randf_range(0.91,1.37))
+		rock.rotation = Vector3(rng.randf_range(-0.19,0.21),rng.randf_range(-0.7,0.7),rng.randf_range(-0.24,0.24))
+		rock.material_override = grotto_stone
+	for pebble in range(12):
+		var moss_at := cave+Vector3(rng.randf_range(-2.8,2.6),0.18,rng.randf_range(-0.4,1.2))
+		var moss_rock := oval(self,moss_at,Vector3(rng.randf_range(0.33,0.91),rng.randf_range(0.32,0.54),rng.randf_range(0.39,0.68)),Color("#607347"))
+		moss_rock.rotation.y = rng.randf_range(-1.6,1.6)
+	var waterfall := ShaderMaterial.new()
+	waterfall.shader = preload("res://water.gdshader")
+	for index in range(2):
+		var veil := QuadMesh.new()
+		veil.size = Vector2(1.89-index*0.39,5.8-index*0.42)
+		var stream := mesh(self,veil,cave+Vector3(-2.12+index*0.19,0.46,0.68+index*0.17),Color.WHITE)
 		stream.material_override = waterfall
+		stream.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for index in range(7):
+		var foam := oval(self,cave+Vector3(-2.72+index*0.22,0.08,0.73+sin(index)*0.38),Vector3(0.49,0.055,0.47),Color("#a8d4d5"))
+		foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var spill := QuadMesh.new()
+	spill.size = Vector2(1.2,5.05)
+	var far_cascade := mesh(self,spill,Vector3(-30.98,-5.0,-28.02),Color.WHITE)
+	far_cascade.material_override = waterfall
+	far_cascade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for column in WIND_COLUMNS:
 		for index in range(6):
 			var wind := TorusMesh.new()
@@ -279,9 +299,9 @@ func build_hero() -> void:
 func dress(which_hero: int, outfit: int) -> void:
 	raccoon_model.visible = which_hero == 0
 	capybara_model.visible = which_hero == 1
-	dress_model(clothing,outfit)
+	dress_model(clothing,outfit,which_hero)
 
-func dress_model(target: Node3D, outfit: int) -> void:
+func dress_model(target: Node3D, outfit: int, which_hero: int) -> void:
 	for item in target.get_children():
 		target.remove_child(item)
 		item.queue_free()
@@ -301,11 +321,20 @@ func dress_model(target: Node3D, outfit: int) -> void:
 				oval(target,Vector3(side*0.156,1.24,-0.284),Vector3(0.20,0.151,0.077),Color("#6db2c0"))
 				oval(target,Vector3(side*0.156-0.035,1.267,-0.317),Vector3(0.056,0.025,0.018),Color("#d6ebd9"))
 		1:
-			oval(target, Vector3(0,0.46,0.1), Vector3(0.85,0.62,0.82), Color("#d98b36"))
-			cylinder(target, Vector3(0,1.245,-0.08), 0.48, 0.5, 0.056, GOLD)
-			oval(target, Vector3(0,1.29,-0.08), Vector3(0.67,0.29,0.62), GOLD)
+			var yellow := Color("#df9e32")
+			oval(target,Vector3(0,0.47,0.059),Vector3(0.85,0.67,0.84),yellow)
+			oval(target,Vector3(0,0.699,0.27),Vector3(0.74,0.342,0.49),yellow.darkened(0.10))
+			oval(target,Vector3(0,0.743,0.297),Vector3(0.52,0.186,0.32),yellow.lightened(0.17))
+			if which_hero == 0:
+				cylinder(target,Vector3(0,1.245,-0.08),0.48,0.5,0.056,GOLD)
+				oval(target,Vector3(0,1.29,-0.08),Vector3(0.67,0.29,0.62),GOLD)
 			for side in [-1,1]:
-				oval(target, Vector3(side*0.2,0.13,-0.04), Vector3(0.3,0.24,0.42), Color("#c6614a"))
+				oval(target,Vector3(side*0.2,0.13,-0.04),Vector3(0.3,0.24,0.42),Color("#9b5f3d"))
+				var lapel := oval(target,Vector3(side*0.167,0.651,-0.266),Vector3(0.235,0.32,0.15),yellow.lightened(0.25))
+				lapel.rotation.z = side*0.31
+			for index in range(3):
+				oval(target,Vector3(0,0.39+index*0.092,-0.367),Vector3(0.155,0.041,0.065),Color("#965833"))
+				oval(target,Vector3(0.055,0.39+index*0.092,-0.406),Vector3(0.047,0.05,0.028),Color("#ffcb64"))
 		2:
 			oval(target, Vector3(0,0.48,0.08), Vector3(0.89,0.69,0.82), Color("#a58bc6"))
 			oval(target, Vector3(0,0.72,0), Vector3(0.82,0.18,0.75), Color("#e9dbb9"))
@@ -388,7 +417,7 @@ func build_hud() -> void:
 	appearance.load(SAVE_PATH)
 	wardrobe.hero_index = clampi(int(appearance.get_value("style", "hero", 0)), 0, 1)
 	for i in range(2):
-		wardrobe.outfit_indices[i] = clampi(int(appearance.get_value("style", "outfit_%d" % i, 0)), 0, 2)
+		wardrobe.outfit_indices[i] = clampi(int(appearance.get_value("style", "outfit_%d" % i, i)), 0, 2)
 	wardrobe.update_labels()
 	setup_companion()
 	refresh_party()
@@ -765,7 +794,7 @@ func refresh_party() -> void:
 func show_companion(which: int) -> void:
 	for index in range(2):
 		companion_models[index].visible = index == which
-	dress_model(companion_clothing,wardrobe.outfit_indices[which])
+	dress_model(companion_clothing,wardrobe.outfit_indices[which],which)
 
 func refresh_portraits() -> void:
 	for index in range(hero_icons.size()):

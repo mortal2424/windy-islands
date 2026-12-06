@@ -12,13 +12,13 @@ float scatter(vec2 position) {
 }
 
 void sky() {
-	vec3 horizon = vec3(0.63,0.80,0.89);
-	vec3 zenith = vec3(0.095,0.38,0.68);
+	vec3 horizon = vec3(0.51,0.70,0.85);
+	vec3 zenith = vec3(0.077,0.267,0.58);
 	float altitude = EYEDIR.y;
 	vec3 color = mix(horizon, zenith, pow(clamp(altitude + 0.16,0.0,1.0),0.67));
 	vec2 wind = EYEDIR.xz / (max(altitude,0.0) + 0.38) * 3.5;
-	float cloud = scatter(wind)*0.6 + scatter(wind*2.07)*0.28 + scatter(wind*4.21)*0.12;
-	float coverage = smoothstep(0.55,0.73,cloud) * smoothstep(-0.14,0.23,altitude);
-	vec3 white_cloud = mix(vec3(0.70,0.79,0.88),vec3(0.99,0.96,0.88),smoothstep(0.58,0.83,cloud));
+	float cloud = scatter(wind)*0.55 + scatter(wind*2.07)*0.27 + scatter(wind*4.21)*0.13 + scatter(wind*8.6)*0.05;
+	float coverage = smoothstep(0.47,0.67,cloud) * smoothstep(-0.26,0.27,altitude);
+	vec3 white_cloud = mix(vec3(0.54,0.66,0.80),vec3(0.97,0.93,0.83),smoothstep(0.52,0.75,cloud));
 	COLOR = mix(color,white_cloud,coverage);
 }
