@@ -243,8 +243,134 @@ func plant_scene() -> Node3D:
 			level.mesh(level,BoxMesh.new(),lamp+Vector3.UP*1.5,GOLD,true).scale = Vector3(0.12,0.16,0.12)
 			level.cylinder(level,lamp+Vector3.UP*1.72,0.02,0.22,0.17,TEAL,6)
 	square_details()
+	expand_districts()
 	signpost(Vector3(-2.3,0,7.3),"Площадь")
 	signpost(Vector3(-9.2,0,1.4),"Вишнёвый сад")
 	signpost(Vector3(10.8,0,1.1),"Мельница")
 	signpost(Vector3(2.1,0,-12.7),"Маяк")
 	return windmill(Vector3(12.7,0,-6.1))
+
+func route_bridge(start: Vector3, end: Vector3) -> void:
+	var span := start.distance_to(end)
+	var direction := (end-start).normalized()
+	var side := direction.cross(Vector3.UP)
+	var deck_shape := BoxShape3D.new()
+	deck_shape.size = Vector3(3.1,0.24,span)
+	var deck_collision := CollisionShape3D.new()
+	deck_collision.shape = deck_shape
+	var deck := StaticBody3D.new()
+	level.add_child(deck)
+	deck.position = (start+end)/2.0-Vector3.UP*0.12
+	deck.rotation.y = atan2(direction.x,direction.z)
+	deck.add_child(deck_collision)
+	var count := ceili(span/0.62)
+	for index in range(count):
+		var at := start.lerp(end,(index+0.5)/count)
+		var timber: MeshInstance3D = level.block(level,at-Vector3.UP*0.11,Vector3(3.2,0.22,span/count-0.027),WOOD.lightened(0.08+0.035*(index%4)))
+		timber.rotation.y = deck.rotation.y
+		for bank in [-1,1]:
+			var post: Vector3 = at+side*(bank*1.49)
+			if index%2 == 0:
+				level.cylinder(level,post+Vector3.UP*0.43,0.06,0.074,0.86,WOOD,8)
+			var rail: MeshInstance3D = level.block(level,post+Vector3.UP*0.68,Vector3(0.08,0.07,span/count+0.018),Color("#d8ac79"))
+			rail.rotation.y = deck.rotation.y
+
+func market_stall(at: Vector3, shade: Color, turn: float) -> void:
+	var booth := Node3D.new()
+	level.add_child(booth)
+	booth.position = at
+	booth.rotation.y = turn
+	level.block(booth,Vector3(0,0.41,0),Vector3(1.78,0.82,0.87),WOOD,true)
+	level.block(booth,Vector3(0,0.88,0),Vector3(1.97,0.12,1.01),Color("#bb895b"))
+	for side in [-1,1]:
+		for z in [-0.48,0.48]:
+			level.block(booth,Vector3(side*0.83,1.07,z),Vector3(0.09,2.05,0.09),WOOD)
+	for index in range(8):
+		var strip: MeshInstance3D = level.block(booth,Vector3(index*0.26-0.91,2.06,0.0),Vector3(0.26,0.075,1.34),shade if index%2 == 0 else CREAM)
+		strip.rotation.x = 0.13
+	for index in range(6):
+		var fruit_tint := Color("#e79e57") if index%2 == 0 else Color("#a5b763")
+		level.oval(booth,Vector3(index*0.24-0.62,0.99,0.08 if index%2 == 0 else -0.14),Vector3.ONE*0.19,fruit_tint)
+
+func lantern(at: Vector3) -> void:
+	level.cylinder(level,at+Vector3.UP*0.82,0.06,0.095,1.65,WOOD,8)
+	level.cylinder(level,at+Vector3.UP*1.66,0.14,0.15,0.22,GOLD,6)
+	level.cylinder(level,at+Vector3.UP*1.83,0.045,0.21,0.16,TEAL,6)
+
+func expand_districts() -> void:
+	land(Vector3(-34,0,3),12,11,4)
+	land(Vector3(35,0,3),13,11,11)
+	land(Vector3(0,0,33),15,12,16)
+	route_bridge(Vector3(-17.2,0,3),Vector3(-24.9,0,3))
+	route_bridge(Vector3(17.3,0,3),Vector3(25,0,3))
+	route_bridge(Vector3(0,0,14),Vector3(0,0,24))
+	path(Vector3(-13,0,3),Vector3(-17.8,0,3),2.35)
+	path(Vector3(11,0,3),Vector3(17.9,0,3),2.35)
+	path(Vector3(0,0,13),Vector3(0,0,14.8),2.7)
+	path(Vector3(-24,0,3),Vector3(-43,0,3),2.8)
+	path(Vector3(-35,0,-5.8),Vector3(-35,0,10.6),2.15)
+	path(Vector3(24,0,3),Vector3(44,0,3),2.8)
+	path(Vector3(37,0,-5),Vector3(37,0,10.7),2.15)
+	path(Vector3(0,0,23.5),Vector3(0,0,41),2.9)
+	path(Vector3(-10,0,32.5),Vector3(10,0,32.5),2)
+	for data in [[Vector3(-32,0,-1),Color("#ebbea0"),-0.15],[Vector3(-39,0,-2),CREAM,0.18],[Vector3(-40,0,7),Color("#d4b8a4"),PI],
+			[Vector3(31,0,7),Color("#eed7aa"),PI],[Vector3(32,0,-2),Color("#e8b99b"),0.18],
+			[Vector3(-5,0,34),Color("#efd4af"),PI],[Vector3(6,0,36.7),Color("#ebc0a6"),PI]]:
+		home(data[0],data[1],data[2],2.6)
+	for index in range(4):
+		var stall_z := -0.28 if index%2 == 0 else 6.7
+		market_stall(Vector3(-27.9-index*4.23,0,stall_z),FLOWERS[index].darkened(0.15),PI if stall_z>3 else 0.0)
+	for point in [Vector3(-42,0,-3),Vector3(-42,0,9),Vector3(-30,0,9),Vector3(-28,0,-2),
+			Vector3(42,0,-2),Vector3(43,0,8),Vector3(33,0,11),Vector3(36,0,-6),Vector3(29,0,-1),
+			Vector3(-8,0,28),Vector3(9,0,28),Vector3(-12,0,33),Vector3(11,0,35),Vector3(-6,0,41),Vector3(7,0,40)]:
+		tree(point,point.z>19)
+		blooms(point+Vector3(1.1,0,-0.87),int(absf(point.x))%4)
+	for at in [Vector3(-25,0,1.2),Vector3(-36,0,5),Vector3(-42,0,5),Vector3(26,0,1),Vector3(39,0,1),Vector3(42,0,5),Vector3(-1.8,0,24),Vector3(1.8,0,30),Vector3(-2,0,39)]:
+		lantern(at)
+	var lookout: MeshInstance3D = level.cylinder(level,Vector3(41,0.92,-0.9),2.15,2.4,1.84,STONE,14)
+	lookout.material_override = stone
+	lookout.create_trimesh_collision()
+	for index in range(5):
+		var landing := Vector3(37.2+index*0.72,0.08+index*0.21,-3.12+index*0.20)
+		var boulder: MeshInstance3D = level.block(level,landing,Vector3(0.90,0.40+index*0.27,1.21),STONE,true)
+		boulder.material_override = stone
+	for side in [-1,1]:
+		level.cylinder(level,Vector3(41+side*1.25,2.4,-1.91),0.08,0.14,1.12,WOOD,8)
+	level.block(level,Vector3(41,2.94,-1.91),Vector3(2.72,0.19,0.24),TEAL)
+	orchard_details()
+	market_bunting()
+	signpost(Vector3(37.3,0,-4.35),"На вершину")
+	signpost(Vector3(-16.7,0,4.9),"Пёстрый рынок")
+	signpost(Vector3(17.2,0,4.9),"Смотровой холм")
+	signpost(Vector3(1.98,0,14.5),"Яблоневые террасы")
+	signpost(Vector3(1.98,0,24.9),"К деревне")
+	signpost(Vector3(-25.9,0,4.9),"К площади")
+	signpost(Vector3(25.9,0,4.9),"К площади")
+
+
+func orchard_details() -> void:
+	for bank in [-1,1]:
+		for index in range(3):
+			var at := Vector3(bank*(4.4+index*1.05),0,27.5+index*1.6)
+			var bed: MeshInstance3D = level.block(level,at-Vector3.UP*0.04,Vector3(2.95,0.15,1.55),Color("#9a6949"))
+			bed.material_override = stone
+			for plant in range(3):
+				var stem := at+Vector3(plant*0.63-0.64,0.26,0)
+				level.oval(level,stem,Vector3(0.51,0.39,0.50),Color("#789e50"))
+				level.oval(level,stem+Vector3(0,0.19,0.15),Vector3.ONE*0.19,Color("#d57a59"))
+		var crate := Vector3(bank*2.6,0,36.8)
+		level.block(level,crate+Vector3.UP*0.29,Vector3(0.76,0.58,0.68),WOOD,true)
+		for rung in range(3):
+			level.block(level,crate+Vector3(0,rung*0.16+0.09,0.35),Vector3(0.8,0.065,0.08),Color("#b38457"))
+		for apple in range(4):
+			level.oval(level,crate+Vector3(apple*0.16-0.24,0.61,0.05),Vector3.ONE*0.24,Color("#cd674a"))
+
+func market_bunting() -> void:
+	for x in [-29.0,-37.0]:
+		for z in [0.58,5.42]:
+			level.cylinder(level,Vector3(x,1.48,z),0.043,0.07,2.96,WOOD,8)
+		for index in range(7):
+			var z := 0.67+index*0.71
+			var y := 2.94-0.34*(1.0-pow((index-3.0)/3.0,2))
+			var banner: MeshInstance3D = level.block(level,Vector3(x,y-0.075,z),Vector3(0.045,0.29,0.28),FLOWERS[index%4])
+			banner.rotation.x = 0.10*sin(index)

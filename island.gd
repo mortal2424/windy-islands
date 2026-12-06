@@ -19,6 +19,11 @@ var feathers: Array[Node3D] = []
 const WARDROBE_SCRIPT := preload("res://wardrobe.gd")
 const SAVE_PATH := "user://wardrobe.cfg"
 const SETTINGS_PATH := "user://settings.cfg"
+const HERO_SKIN := preload("res://hero_skin.gd")
+const PORTRAITS := ["res://art/portrait-raccoon.jpg","res://art/portrait-capybara.jpg"]
+const FOLLOW_SPACING := 3.65
+const TRAIL_SAMPLE := 0.26
+const TOTAL_BELLS := 6
 const VILLAGE := preload("res://village.gd")
 const MENU := preload("res://game_menu.gd")
 const REQUIRED_FEATHERS := 6
@@ -30,6 +35,7 @@ var started := false
 var music := AudioStreamPlayer.new()
 var chime := AudioStreamPlayer.new()
 var sun: DirectionalLight3D
+var portrait_light := OmniLight3D.new()
 var camera_speed := 1.0
 var sails: Node3D
 var wind_rings: Array[Node3D] = []
@@ -60,7 +66,10 @@ var companion_wing: Node3D
 var companion_velocity := Vector3.ZERO
 var trail: Array[Dictionary] = []
 var trail_origin := Vector3.ZERO
-var swap_button: Button
+var hero_icons: Array[Button] = []
+var follow_anchor := Vector3.ZERO
+var companion_side := 1.0
+var visited_districts: Dictionary = {}
 var swapped_this_frame := false
 var update_url := ""
 
@@ -70,6 +79,11 @@ func _ready() -> void:
 	build_hud()
 	add_child(camera)
 	camera.fov = 61
+	add_child(portrait_light)
+	portrait_light.light_color = Color("#ffe0ac")
+	portrait_light.light_energy = 1.35
+	portrait_light.omni_range = 4.1
+	portrait_light.hide()
 	camera.position = hero.position + Vector3(0, 5, 8)
 	camera.look_at(hero.position + Vector3.UP)
 	add_child(update_button_request())
@@ -108,8 +122,8 @@ func block(parent: Node3D, location: Vector3, size: Vector3, color: Color, solid
 
 func oval(parent: Node3D, location: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	var shape := SphereMesh.new()
-	shape.radial_segments = 14
-	shape.rings = 7
+	shape.radial_segments = 20 if size.length() < 1.65 else 16
+	shape.rings = 11 if size.length() < 1.65 else 8
 	var instance := mesh(parent, shape, location, color)
 	instance.scale = size
 	return instance
@@ -208,7 +222,7 @@ func build_world() -> void:
 		token.rotation.z = -0.32
 		token.material_override = material(GOLD,true)
 		feathers.append(token)
-	for at in [Vector3(-14,0.9,4),Vector3(6,0.9,-7),Vector3(11.7,0.96,-8.25)]:
+	for at in [Vector3(-14,0.9,4),Vector3(6,0.9,-7),Vector3(11.7,0.96,-8.25),Vector3(-41,0.85,3),Vector3(41,2.55,-0.9),Vector3(4.7,0.88,38.5)]:
 		var bell := cylinder(self,at,0.10,0.27,0.4,GOLD,14)
 		bell.material_override = material(GOLD,true)
 		bells.append(bell)
@@ -239,22 +253,9 @@ func build_hero() -> void:
 	hero.add_child(raccoon)
 	raccoon.add_child(raccoon_model)
 	raccoon.add_child(capybara_model)
-	var fur := Color("#827877")
-	var dark := Color("#393345")
-	var cream := Color("#f1d7ae")
-	oval(raccoon_model, Vector3(0,0.51,0), Vector3(0.68,0.74,0.56), fur)
-	oval(raccoon_model, Vector3(0,0.92,-0.05), Vector3(0.85,0.67,0.7), fur)
-	oval(raccoon_model, Vector3(0,0.82,-0.29), Vector3(0.6,0.3,0.34), cream)
-	oval(raccoon_model, Vector3(0,0.87,-0.47), Vector3(0.16,0.12,0.13), dark)
-	for x in [-1, 1]:
-		oval(raccoon_model, Vector3(x*0.31,1.19,0), Vector3(0.24,0.29,0.19), dark)
-		oval(raccoon_model, Vector3(x*0.21,0.98,-0.32), Vector3(0.29,0.21,0.16), dark)
-		oval(raccoon_model, Vector3(x*0.19,1.01,-0.397), Vector3(0.083,0.099,0.056), cream)
-		oval(raccoon_model, Vector3(x*0.18,0.15,-0.04), Vector3(0.26,0.26,0.4), dark)
-		oval(raccoon_model, Vector3(x*0.35,0.52,-0.04), Vector3(0.22,0.45,0.23), fur)
-	for i in range(5):
-		oval(raccoon_model, Vector3(-0.13-i*0.048,0.34+i*0.035,0.3+i*0.123), Vector3(0.34-i*0.032,0.27-i*0.026,0.27), dark if i%2 == 0 else cream)
-	build_capybara()
+	var skins := HERO_SKIN.new(self)
+	skins.raccoon(raccoon_model)
+	skins.capybara(capybara_model)
 	clothing = Node3D.new()
 	raccoon.add_child(clothing)
 	wing = Node3D.new()
@@ -275,21 +276,6 @@ func build_hero() -> void:
 		wire.rotation.z = -side * 0.18
 	wing.hide()
 
-func build_capybara() -> void:
-	var fur := Color("#ac7753")
-	var muzzle := Color("#d4a979")
-	var dark := Color("#49352f")
-	oval(capybara_model, Vector3(0,0.42,0.12), Vector3(0.79,0.68,0.76), fur)
-	oval(capybara_model, Vector3(0,0.87,-0.13), Vector3(0.71,0.67,0.65), fur)
-	oval(capybara_model, Vector3(0,0.76,-0.38), Vector3(0.65,0.45,0.64), muzzle)
-	for side in [-1, 1]:
-		oval(capybara_model, Vector3(side*0.26,1.18,0.04), Vector3(0.22,0.24,0.16), dark)
-		oval(capybara_model, Vector3(side*0.24,1.18,-0.025), Vector3(0.115,0.14,0.095), muzzle)
-		oval(capybara_model, Vector3(side*0.278,0.97,-0.32), Vector3(0.11,0.11,0.115), dark)
-		oval(capybara_model, Vector3(side*0.11,0.81,-0.681), Vector3(0.07,0.047,0.03), dark)
-		oval(capybara_model, Vector3(side*0.2,0.15,0.03), Vector3(0.27,0.27,0.35), dark)
-		oval(capybara_model, Vector3(side*0.34,0.44,-0.09), Vector3(0.24,0.43,0.25), fur)
-
 func dress(which_hero: int, outfit: int) -> void:
 	raccoon_model.visible = which_hero == 0
 	capybara_model.visible = which_hero == 1
@@ -302,11 +288,18 @@ func dress_model(target: Node3D, outfit: int) -> void:
 	match outfit:
 		0:
 			oval(target, Vector3(0,0.69,0), Vector3(0.76,0.22,0.69), GOLD)
-			oval(target, Vector3(0.29,0.66,0.28), Vector3(0.23,0.13,0.72), GOLD)
+			var scarf := oval(target, Vector3(0.29,0.66,0.28), Vector3(0.23,0.13,0.72), GOLD)
+			scarf.name = "Scarf"
+			oval(target,Vector3(0.255,0.71,-0.143),Vector3(0.23,0.21,0.20),GOLD.lightened(0.12))
+			for stripe_index in range(3):
+				var stripe := oval(scarf,Vector3(0.02,0.14,0.28+stripe_index*0.07),Vector3(0.74,0.44,0.067),Color("#c9883e"))
+				stripe.rotation.y = 0.12
 			oval(target, Vector3(0,0.49,0.37), Vector3(0.4,0.46,0.31), TEAL)
+			oval(target,Vector3(0,1.22,-0.05),Vector3(0.72,0.09,0.64),Color("#60423a"))
 			for side in [-1,1]:
-				oval(target, Vector3(side*0.16,1.19,-0.18), Vector3(0.28,0.21,0.16), Color("#b46d3e"))
-				oval(target, Vector3(side*0.16,1.2,-0.245), Vector3(0.2,0.15,0.065), Color("#7cc4d2"))
+				oval(target,Vector3(side*0.156,1.24,-0.221),Vector3(0.28,0.22,0.19),Color("#ad724a"))
+				oval(target,Vector3(side*0.156,1.24,-0.284),Vector3(0.20,0.151,0.077),Color("#6db2c0"))
+				oval(target,Vector3(side*0.156-0.035,1.267,-0.317),Vector3(0.056,0.025,0.018),Color("#d6ebd9"))
 		1:
 			oval(target, Vector3(0,0.46,0.1), Vector3(0.85,0.62,0.82), Color("#d98b36"))
 			cylinder(target, Vector3(0,1.245,-0.08), 0.48, 0.5, 0.056, GOLD)
@@ -358,11 +351,18 @@ func build_hud() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
-	swap_button = Button.new()
-	WARDROBE_SCRIPT.style_button(swap_button, true)
-	swap_button.focus_mode = Control.FOCUS_NONE
-	swap_button.pressed.connect(swap_hero)
-	row.add_child(swap_button)
+	for hero_index in range(PORTRAITS.size()):
+		var icon := Button.new()
+		icon.icon = load(PORTRAITS[hero_index])
+		icon.expand_icon = true
+		icon.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		icon.focus_mode = Control.FOCUS_NONE
+		icon.custom_minimum_size = Vector2(58,57)
+		icon.tooltip_text = WARDROBE_SCRIPT.HEROES[hero_index]
+		icon.accessibility_name = WARDROBE_SCRIPT.HEROES[hero_index]
+		icon.pressed.connect(select_hero.bind(hero_index))
+		row.add_child(icon)
+		hero_icons.append(icon)
 	var wardrobe_button := Button.new()
 	wardrobe_button.text = "Герои"
 	WARDROBE_SCRIPT.style_button(wardrobe_button, true)
@@ -400,7 +400,7 @@ func save_appearance(which_hero: int, outfit: int) -> void:
 	appearance.set_value("style", "hero", which_hero)
 	appearance.set_value("style", "outfit_%d" % which_hero, outfit)
 	show_companion(1 - which_hero)
-	refresh_swap_caption()
+	refresh_portraits()
 	appearance.save(SAVE_PATH)
 
 func open_wardrobe() -> void:
@@ -412,11 +412,13 @@ func open_wardrobe() -> void:
 	controls.reset_input()
 	controls.hide()
 	wardrobe.show()
+	portrait_light.show()
 	wardrobe.hero_value.grab_focus()
 
 func close_wardrobe() -> void:
 	wardrobe_open = false
 	wardrobe.hide()
+	portrait_light.hide()
 	controls.show()
 
 func hud_label(font_size: int) -> Label:
@@ -434,14 +436,14 @@ func refresh_hud() -> void:
 		goal.text = "Перья для маяка   %d / %d" % [feather_count,REQUIRED_FEATHERS]
 	else:
 		goal.text = "Зажги маяк за мостом"
-	if found_compass and bell_count == 3:
-		status.text = "Компас найден · 3 / 3 колокольчика"
+	if found_compass and bell_count == TOTAL_BELLS:
+		status.text = "Компас найден · Все 6 колокольчиков"
 	elif found_compass:
-		status.text = "Компас найден · Колокольчики %d / 3" % bell_count
+		status.text = "Компас найден · Колокольчики %d / 6" % bell_count
 	elif bell_count > 0:
-		status.text = "Колокольчики %d / 3 · Тайник у водопада" % bell_count
+		status.text = "Колокольчики %d / 6 · Тайник у водопада" % bell_count
 	else:
-		status.text = "Исследуй деревню · RB / Q — сменить героя"
+		status.text = "Найди 6 колокольчиков · RB / Q — смена героя"
 
 func update_button_request() -> Node:
 	var updater := preload("res://release_check.gd").new()
@@ -570,6 +572,7 @@ func _physics_process(delta: float) -> void:
 		var preview := hero.position + Vector3(0.9,1.3,-2.55).rotated(Vector3.UP, raccoon.rotation.y)
 		camera.position = camera.position.lerp(preview, minf(1, delta * 12))
 		camera.look_at(hero.position + Vector3(-0.58,0.72,0).rotated(Vector3.UP, raccoon.rotation.y))
+		portrait_light.position = hero.position + Vector3(-0.47,1.93,-1.6).rotated(Vector3.UP,raccoon.rotation.y)
 		return
 	elapsed += delta
 	sails.rotate_z(delta * 0.24)
@@ -606,13 +609,14 @@ func _physics_process(delta: float) -> void:
 		glider = false
 	wing.visible = glider
 	controls.set_glider_open(glider)
-	raccoon.position.y = absf(sin(elapsed * 14)) * 0.07 * move.length() if hero.is_on_floor() else 0.0
+	pose_model(raccoon_model if wardrobe.hero_index == 0 else capybara_model,clothing,hero.velocity,glider,elapsed)
 	if hero.position.y < -9:
 		hero.position = checkpoint
 		hero.velocity = Vector3.ZERO
 		glider = false
 		reset_trail()
 	follow_leader(delta)
+	check_district()
 	var target := hero.position + Vector3.UP * 0.95
 	var desired := hero.position + Vector3(0,3.2,5.9).rotated(Vector3.UP,camera_heading)
 	var query := PhysicsRayQueryParameters3D.create(target,desired,1,[hero.get_rid()])
@@ -662,6 +666,26 @@ func update_objectives(delta: float) -> void:
 		add_child(light)
 		light.position = beacon.position
 		refresh_hud()
+
+func check_district() -> void:
+	if not hero.is_on_floor():
+		return
+	var here := hero.position
+	var zone := ""
+	var safe_point := Vector3.ZERO
+	if here.x < -26 and absf(here.z-3.0) < 7.0:
+		zone = "Пёстрый рынок"
+		safe_point = Vector3(-28,0.3,3)
+	elif here.x > 26 and absf(here.z-3.0) < 7.0:
+		zone = "Смотровой холм"
+		safe_point = Vector3(28,0.3,3)
+	elif here.z > 26 and absf(here.x) < 9.0:
+		zone = "Яблоневые террасы"
+		safe_point = Vector3(0,0.3,28)
+	if not zone.is_empty() and not visited_districts.has(zone):
+		visited_districts[zone] = true
+		checkpoint = safe_point
+		status.text = zone + " · ищи золотой колокольчик"
 
 func build_menu() -> void:
 	settings.load(SETTINGS_PATH)
@@ -726,7 +750,8 @@ func setup_companion() -> void:
 func reset_trail() -> void:
 	trail.clear()
 	trail_origin = hero.position
-	companion.position = hero.position + Vector3(-1.15,0,1.1).rotated(Vector3.UP,raccoon.rotation.y)
+	companion.position = hero.position + Vector3(-1.6,0,3.15)
+	follow_anchor = companion.position
 	companion.rotation.y = raccoon.rotation.y
 	companion_velocity = Vector3.ZERO
 	companion_wing.hide()
@@ -735,35 +760,69 @@ func refresh_party() -> void:
 	var lead: int = wardrobe.hero_index
 	dress(lead,wardrobe.outfit_indices[lead])
 	show_companion(1-lead)
-	refresh_swap_caption()
+	refresh_portraits()
 
 func show_companion(which: int) -> void:
 	for index in range(2):
 		companion_models[index].visible = index == which
 	dress_model(companion_clothing,wardrobe.outfit_indices[which])
 
-func refresh_swap_caption() -> void:
-	swap_button.text = "Капибара ↔" if wardrobe.hero_index == 0 else "Енот ↔"
+func refresh_portraits() -> void:
+	for index in range(hero_icons.size()):
+		var active: bool = index == wardrobe.hero_index
+		var frame := WARDROBE_SCRIPT.surface(Color("#ba7a48") if active else Color("#23465f"),9,Color("#ffdc77") if active else Color("#87a7b8"))
+		frame.set_border_width_all(3 if active else 2)
+		frame.content_margin_left = 5
+		frame.content_margin_right = 5
+		frame.content_margin_top = 5
+		frame.content_margin_bottom = 5
+		for state in ["normal","hover","pressed"]:
+			hero_icons[index].add_theme_stylebox_override(state,frame)
+		var name: String = WARDROBE_SCRIPT.HEROES[index]
+		hero_icons[index].tooltip_text = name + (" · сейчас в игре" if active else " · выбрать")
+		hero_icons[index].accessibility_name = hero_icons[index].tooltip_text
+
+func select_hero(index: int) -> void:
+	if index != wardrobe.hero_index:
+		swap_hero()
+
+func pose_model(model: Node3D, costume: Node3D, velocity: Vector3, flying: bool, phase: float) -> void:
+	var speed := Vector2(velocity.x,velocity.z).length()
+	HERO_SKIN.animate(model,phase,speed/4.7,flying)
+	costume.position.y = model.position.y
+	var scarf := costume.get_node_or_null("Scarf") as Node3D
+	if scarf:
+		scarf.rotation.y = sin(phase*6.7)*(0.12+minf(speed/20.0,0.31))
+		scarf.rotation.x = 0.16 if flying else 0.06*sin(phase*4.1)
 
 func follow_leader(delta: float) -> void:
-	if hero.position.distance_to(trail_origin) > 0.22:
+	if hero.position.distance_to(trail_origin) > TRAIL_SAMPLE:
 		trail.append({"position":hero.position,"flying":glider,"rotation":raccoon.rotation.y})
 		trail_origin = hero.position
 	if trail.is_empty():
 		return
-	# Keep a short distance from the lead while following the exact route around walls.
-	while trail.size() > 1 and companion.position.distance_to(trail[0].position) < 0.19:
+	var retained := ceili(FOLLOW_SPACING/TRAIL_SAMPLE)
+	while trail.size() > retained and follow_anchor.distance_to(trail[0].position) < 0.24:
 		trail.pop_front()
-	if trail.size() < 5 and hero.position.distance_to(companion.position) < 1.45:
-		companion_velocity = Vector3.ZERO
-		companion_wing.visible = glider and companion.position.y > 0.5
-		return
 	var step: Dictionary = trail[0]
+	if trail.size() >= retained or hero.position.distance_to(companion.position) > FOLLOW_SPACING+0.9:
+		follow_anchor = follow_anchor.move_toward(step.position,delta*(9.4 if glider else 6.7))
+	var desired := follow_anchor
+	if not step.flying:
+		var lateral := Vector3(companion_side*1.18,0,0).rotated(Vector3.UP,step.rotation)
+		var candidate := follow_anchor + lateral
+		var state := get_world_3d().direct_space_state
+		var feet := PhysicsRayQueryParameters3D.create(candidate+Vector3.UP*0.35,candidate+Vector3.DOWN*0.37,1,[hero.get_rid()])
+		var crossing := PhysicsRayQueryParameters3D.create(follow_anchor+Vector3.UP*0.53,candidate+Vector3.UP*0.53,1,[hero.get_rid()])
+		var landing := state.intersect_ray(feet)
+		if not landing.is_empty() and landing.normal.y > 0.62 and state.intersect_ray(crossing).is_empty():
+			desired = landing.position
 	var previous := companion.position
-	companion.position = companion.position.move_toward(step.position,delta*9.1)
+	companion.position = companion.position.move_toward(desired,delta*(9.5 if step.flying else 6.6))
 	companion_velocity = (companion.position-previous)/delta
-	companion.rotation.y = lerp_angle(companion.rotation.y,step.rotation,minf(1.0,delta*11))
+	companion.rotation.y = lerp_angle(companion.rotation.y,step.rotation,minf(1.0,delta*9.5))
 	companion_wing.visible = step.flying
+	pose_model(companion_models[1-wardrobe.hero_index],companion_clothing,companion_velocity,companion_wing.visible,elapsed-0.46)
 
 func swap_hero() -> void:
 	if wardrobe_open or not started or menu.visible:
@@ -781,8 +840,10 @@ func swap_hero() -> void:
 	companion.rotation.y = old_angle
 	companion_velocity = old_velocity
 	companion_wing.visible = flying
-	trail.clear()
+	trail.reverse()
 	trail_origin = hero.position
+	follow_anchor = companion.position
+	companion_side = -companion_side
 	wardrobe.hero_index = 1-wardrobe.hero_index
 	wardrobe.update_labels()
 	refresh_party()
