@@ -35,6 +35,11 @@ if scene["format"] == 2:
     assert sum(label.startswith("Bell ") for label in targets) == 6
     assert sum(label.startswith("Outfit ") for label in targets) == 6
     assert sum(collider["kind"] == 3 for collider in scene["colliders"]) >= 5
+    for label in ("TreeCanopies", "MeadowGrass"):
+        vegetation = [item for item in scene["objects"] if item["label"] == label]
+        assert len({tuple(item["position"]) for item in vegetation}) > 100, label
+        assert all(any(scene["materials"][index]["tint"][:3]) for item in vegetation
+                   for index in item["materials"]), label
     assert all(0 <= collider["mesh"] < len(scene["meshes"]) for collider in scene["colliders"] if collider["kind"] == 3)
 for material in scene["materials"]:
     for field in ("main", "detail"):

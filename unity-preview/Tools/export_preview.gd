@@ -190,10 +190,13 @@ func capture(node: Node, group: int, joint := "") -> void:
 			record(node.mesh,node.global_transform,node.material_override,group,str(node.name),Color.WHITE,joint)
 	elif node is MultiMeshInstance3D and node.multimesh != null:
 		var batch: MultiMesh = node.multimesh
+		var stored_transforms: Array = node.get_meta("export_transforms",[])
+		var stored_colors: PackedColorArray = node.get_meta("export_colors",PackedColorArray())
 		for i in range(batch.instance_count):
-			var pose: Transform3D = node.global_transform*batch.get_instance_transform(i)
+			var instance: Transform3D = stored_transforms[i] if i<stored_transforms.size() else batch.get_instance_transform(i)
+			var pose: Transform3D = node.global_transform*instance
 			if in_view(pose.origin):
-				var tint := batch.get_instance_color(i)
+				var tint: Color = stored_colors[i] if i<stored_colors.size() else batch.get_instance_color(i)
 				record(batch.mesh,pose,node.material_override,group,str(node.name),tint)
 	for child in node.get_children():
 		capture(child,group,joint)
@@ -280,7 +283,11 @@ func material(look: Material, tint: Color) -> int:
 					"frequency":parameter(look,"repetitions",2.0),"roughness":parameter(look,"roughness",0.85)},true)
 			"foliage.gdshader":
 				var grass: bool = parameter(look,"is_grass",false)
-				data.merge({"kind":0 if grass else 5,"tint":rgba(Color("#63854c") if grass else Color(tint.r,tint.g,tint.b,1)),
+				var type := (7 if full_world else 0) if grass else 5
+				var shade := Color("#63854c") if grass else Color(tint.r,tint.g,tint.b,1)
+				if full_world:
+					shade = foliage_tint(tint,grass)
+				data.merge({"kind":type,"tint":rgba(shade),"roughness":0.92,
 					"main":"" if grass else texture(look.get_shader_parameter("foliage_map"))},true)
 	var signature := JSON.stringify(data)
 	if not material_values.has(signature):
@@ -288,6 +295,15 @@ func material(look: Material, tint: Color) -> int:
 		materials.append(data)
 	material_ids[key] = material_values[signature]
 	return material_ids[key]
+
+func foliage_tint(source: Color, grass: bool) -> Color:
+	if grass:
+		var tone := snappedf(clampf(source.g/0.41,0.8,1.0),0.07)
+		return Color(0.35*tone,0.41*tone,0.17*tone,0.0)
+	var tone := snappedf(clampf(source.r,0.75,1.0),0.07)
+	if source.a > 0.5:
+		return Color(tone,0.58*tone,0.72*tone,0.93)
+	return Color(0.92*tone,tone,0.78*tone,0.0)
 
 func parameter(look: ShaderMaterial, name: String, fallback: Variant) -> Variant:
 	var value: Variant = look.get_shader_parameter(name)

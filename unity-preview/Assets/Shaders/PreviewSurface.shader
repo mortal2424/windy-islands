@@ -68,6 +68,14 @@ Shader "Windy Islands/Preview Surface"
             {
                 Interpolators o;
                 VertexPositionInputs positions = GetVertexPositionInputs(v.positionOS.xyz);
+                if (_Kind == 5 || _Kind == 7)
+                {
+                    float bend = pow(saturate(v.uv.y), 1.55);
+                    float wind = sin(_Time.y * 1.4 + positions.positionWS.x * 0.48 - positions.positionWS.z * 0.29);
+                    positions.positionWS.x += wind * bend * 0.083;
+                    positions.positionWS.y += wind * bend * 0.013;
+                    positions.positionCS = TransformWorldToHClip(positions.positionWS);
+                }
                 o.positionCS = positions.positionCS;
                 o.positionWS = positions.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
@@ -165,7 +173,17 @@ Shader "Windy Islands/Preview Surface"
                     float3 thread = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv*_Frequency).rgb;
                     albedo = _BaseColor.rgb*(0.61+dot(thread,float3(0.34,0.53,0.13))*0.68);
                 }
-                if (_Kind == 5) clip(texel.a-_Cutoff);
+                if (_Kind == 5 || _Kind == 7)
+                {
+                    if (_Kind == 5) clip(texel.a-_Cutoff);
+                    float variation = dot(texel.rgb, float3(0.30, 0.56, 0.14));
+                    float3 leaf = _Kind == 5 ? lerp(texel.rgb, variation.xxx, _BaseColor.a) :
+                        lerp(float3(0.57, 0.47, 0.27), float3(1, 0.98, 0.56), saturate(i.uv.y));
+                    albedo = leaf * _BaseColor.rgb;
+                    n *= dot(n, GetWorldSpaceNormalizeViewDir(i.positionWS)) < 0 ? -1 : 1;
+                    occlusion = 0.89;
+                    emission += albedo * 0.072;
+                }
                 if (_Kind == 6)
                 {
                     float2 waterUv = i.uv * float2(45,12);
