@@ -4,7 +4,9 @@
 
 **[Скачать APK v0.10.0 для Android 7.0 и новее](https://github.com/mortal2424/windy-islands/raw/refs/heads/apk-v0.10.0/windy-islands.apk)**
 
-Откройте скачанный APK на телефоне. Приложение можно установить поверх предыдущей сборки.
+**[Скачать Unity APK v1.0 для Android 7.0 и новее (ARM64)](https://raw.githubusercontent.com/mortal2424/windy-islands/refs/heads/codex/apk-unity-preview/windy-islands-unity-preview.apk)**
+
+Откройте скачанный APK на телефоне. Версию Godot можно установить поверх её предыдущей сборки. Версия Unity устанавливается отдельным приложением.
 
 ## Пробная сцена Unity
 
