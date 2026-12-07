@@ -189,6 +189,12 @@ Shader "Windy Islands/Preview Surface"
                     occlusion = lerp(0.86,1,grain);
                     if (_Kind == 9) albedo *= lerp(0.72,1.12,i.color.a);
                 }
+                if (_Kind == 10)
+                {
+                    albedo = i.color.rgb;
+                    smoothness = 0.72;
+                    emission = albedo * 0.05;
+                }
                 if (_Kind == 5 || _Kind == 7)
                 {
                     if (_Kind == 5) clip(texel.a-_Cutoff);

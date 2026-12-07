@@ -26,13 +26,13 @@ namespace WindyIslands.Preview
                 new Section(-0.34f, 0.02f, 0.012f, 0.013f),
                 new Section(-0.29f, 0.025f, 0.21f, 0.25f),
                 new Section(-0.16f, 0.013f, 0.343f, 0.32f),
-                new Section(0.02f, 0.012f, 0.365f, 0.345f),
-                new Section(0.18f, -0.008f, 0.345f, 0.302f),
-                new Section(0.31f, -0.04f, 0.285f, 0.244f),
-                new Section(0.42f, -0.078f, 0.208f, 0.172f),
-                new Section(0.51f, -0.086f, 0.164f, 0.136f),
-                new Section(0.565f, -0.083f, 0.10f, 0.092f),
-                new Section(0.583f, -0.078f, 0.004f, 0.007f)
+                new Section(0.02f, 0.002f, 0.357f, 0.327f),
+                new Section(0.18f, -0.019f, 0.340f, 0.298f),
+                new Section(0.31f, -0.048f, 0.289f, 0.249f),
+                new Section(0.43f, -0.080f, 0.227f, 0.183f),
+                new Section(0.53f, -0.083f, 0.177f, 0.139f),
+                new Section(0.586f, -0.070f, 0.112f, 0.099f),
+                new Section(0.609f, -0.065f, 0.004f, 0.007f)
             };
 
             static readonly Section[] RaccoonHead = {
@@ -49,7 +49,7 @@ namespace WindyIslands.Preview
 
             readonly struct Finish
             {
-                public readonly Material Coat, Strand, Skin, Wet, Iris, EyeWhite, Tooth;
+                public readonly Material Coat, Strand, Skin, Wet, Cornea, Tooth;
 
                 public Finish(string species)
                 {
@@ -61,8 +61,7 @@ namespace WindyIslands.Preview
                     UnityEditor.EditorUtility.SetDirty(Strand);
                     Skin = MaterialFor("Animal skin", 8, 0.77f);
                     Wet = MaterialFor("Animal wet surfaces", 8, 0.36f);
-                    Iris = MaterialFor("Iris and pupil", 8, 0.33f);
-                    EyeWhite = MaterialFor("Eye sclera", 8, 0.41f);
+                    Cornea = MaterialFor("Animal cornea", 10, 0.30f);
                     Tooth = MaterialFor("Incisors", 8, 0.56f);
                 }
             }
@@ -89,8 +88,9 @@ namespace WindyIslands.Preview
                 var body = Ellipsoid(new Vector3(0, 0.445f, -0.035f),
                     capybara ? new Vector3(0.373f, 0.446f, 0.33f) : new Vector3(0.311f, 0.421f, 0.272f),
                     coat, 1f, point => Color.Lerp(coat, throat, 0.75f * Mathf.SmoothStep(0, 1, point.z)));
-                body = Part(root, species + "-body", body, finish.Coat);
-                AddGroom(root, species + "-body-groom", body, finish.Strand,
+                Transform chest = Joint(root, "Chest", Vector3.zero);
+                body = Part(chest, species + "-body", body, finish.Coat);
+                AddGroom(chest, species + "-body-groom", body, finish.Strand,
                     1550, capybara ? 0.028f : 0.024f, capybara ? 44 : 53, false);
 
                 foreach (float side in new[] { -1f, 1f })
@@ -105,7 +105,7 @@ namespace WindyIslands.Preview
                         new Vector3(0.128f, 0.174f, 0.166f), coat, 0.90f,
                         point => Color.Lerp(coat, feet, Mathf.SmoothStep(0, 1, -point.y + 0.1f))), finish.Coat);
                     MakeEar(face, side, species, capybara, coat, finish);
-                    MakeEye(face, side, species, capybara, finish);
+                    MakeEye(face, head, side, species, capybara, finish);
                     MakeWhiskers(face, side, species, capybara, finish);
                 }
                 MakeMuzzle(face, head, species, capybara, finish);
@@ -121,8 +121,13 @@ namespace WindyIslands.Preview
                             * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.08f, 0.22f, point.z));
                         var forehead = Color.Lerp(coat, ColorFrom("#D7975E"), Mathf.Clamp01((point.y + 0.12f) * 1.85f));
                         var muzzle = Color.Lerp(forehead, ColorFrom("#927355"), snout * 0.81f);
-                        float nose = Spot(x, point.y, 0, -0.064f, 0.118f, 0.078f) * Mathf.InverseLerp(0.46f, 0.56f, point.z);
-                        return Color.Lerp(Color.Lerp(muzzle, ColorFrom("#573223"), brow * 0.77f), ColorFrom("#5D4438"), nose * 0.94f);
+                        float nose = Spot(x, point.y, 0, -0.061f, 0.125f, 0.092f) * Mathf.InverseLerp(0.47f, 0.58f, point.z);
+                        float muzzleSplit = Spot(x, point.y, 0, -0.135f, 0.017f, 0.060f) * snout;
+                        Color noseColor = Color.Lerp(ColorFrom("#65504B"), ColorFrom("#866D62"),
+                            Mathf.InverseLerp(-0.11f, 0.027f, point.y));
+                        var expression = Color.Lerp(muzzle, ColorFrom("#573223"), brow * 0.77f);
+                        expression = Color.Lerp(expression, ColorFrom("#6D4A3C"), muzzleSplit * 0.35f);
+                        return Color.Lerp(expression, noseColor, nose * 0.96f);
                     }
 
                     float front = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.025f, 0.225f, point.z));
@@ -135,24 +140,62 @@ namespace WindyIslands.Preview
                 }
             }
 
-            static void MakeEye(Transform face, float side, string species, bool capybara, Finish finish)
+            static void MakeEye(Transform face, Mesh head, float side, string species, bool capybara, Finish finish)
             {
                 string suffix = side < 0 ? "L" : "R";
-                Vector3 center = capybara ? new Vector3(side * 0.228f, 0.078f, 0.313f) :
-                    new Vector3(side * 0.184f, 0.052f, 0.315f);
-                Transform socket = Joint(face, "Eye" + suffix, center);
-                socket.localRotation = Quaternion.Euler(0, side * (capybara ? 26f : 17f), -side * 8f);
-                var rim = capybara ? ColorFrom("#694329") : ColorFrom("#322A25");
-                Part(socket, species + "-lid-" + suffix, Ellipsoid(Vector3.zero,
-                    new Vector3(0.065f, 0.048f, 0.033f), rim, 0.93f), finish.Skin);
-                Part(socket, species + "-sclera-" + suffix, Ellipsoid(new Vector3(0, -0.002f, 0.014f),
-                    new Vector3(0.047f, 0.033f, 0.030f), ColorFrom("#D7C4A8"), 1), finish.EyeWhite);
-                Part(socket, species + "-iris-" + suffix, Ellipsoid(new Vector3(-side * 0.005f, -0.001f, 0.033f),
-                    new Vector3(0.030f, 0.029f, 0.016f), ColorFrom("#422416"), 1,
-                    point => Color.Lerp(ColorFrom("#24150F"), ColorFrom(capybara ? "#986035" : "#9B632B"),
-                        Mathf.Clamp01((1 - Mathf.Abs(point.x)) * 0.65f + Mathf.Sin(Mathf.Atan2(point.y, point.x) * 26f) * 0.15f))), finish.Iris);
-                Part(socket, species + "-pupil-" + suffix, Ellipsoid(new Vector3(-side * 0.007f, 0, 0.046f),
-                    new Vector3(0.018f, 0.02f, 0.006f), ColorFrom("#130D0C"), 1), finish.Wet);
+                float x = side * (capybara ? 0.228f : 0.184f);
+                float y = capybara ? 0.081f : 0.052f;
+                float z = FrontDepth(head, x, y);
+                Transform socket = Joint(face, "Eye" + suffix, new Vector3(x, y, z + 0.002f));
+                socket.localRotation = Quaternion.Euler(-6, side * (capybara ? 33f : 24f), side * 9f);
+
+                float width = capybara ? 0.054f : 0.050f;
+                float height = capybara ? 0.034f : 0.030f;
+                Vector3 LidPoint(float radial, float angle)
+                {
+                    float u = Mathf.Cos(angle);
+                    float v = Mathf.Sin(angle);
+                    float lidHeight = v * (1 - 0.46f * Mathf.Abs(u));
+                    return new Vector3(width * u * radial, height * lidHeight * radial,
+                        0.026f * (1 - radial * radial) - 0.009f * u * side * radial);
+                }
+
+                Color irisDark = ColorFrom(capybara ? "#3D2417" : "#4C2B14");
+                Color irisGold = ColorFrom(capybara ? "#975C37" : "#B27934");
+                Color sclera = ColorFrom("#D9C8B4");
+                var cornea = Surface(18, 64, (radial, angle) => LidPoint(Mathf.Max(0.001f, radial), angle), position =>
+                {
+                    var point = new Vector2(position.x + side * 0.004f, position.y + 0.0005f);
+                    float radius = point.magnitude;
+                    float ray = Mathf.Atan2(point.y, point.x);
+                    float noise = 0.5f + Mathf.Sin(ray * 39f + radius * 93f) * 0.22f + Mathf.Sin(ray * 71f) * 0.17f;
+                    var iris = Color.Lerp(irisDark, irisGold, Mathf.Clamp01(noise) *
+                        Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.030f, 0.014f, radius)));
+                    iris = Color.Lerp(iris, ColorFrom("#110D0A"),
+                        1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.012f, 0.0157f, radius)));
+                    Color color = Color.Lerp(iris, sclera, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.026f, 0.030f, radius)));
+                    float corners = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(width * 0.52f, width, Mathf.Abs(position.x)));
+                    return Color.Lerp(color, ColorFrom("#A07863"), corners * 0.38f);
+                });
+                var normals = cornea.normals;
+                if (normals[normals.Length / 4].z < 0)
+                {
+                    var indices = cornea.triangles;
+                    for (int i = 0; i < indices.Length; i += 3)
+                        (indices[i + 1], indices[i + 2]) = (indices[i + 2], indices[i + 1]);
+                    cornea.triangles = indices;
+                    cornea.RecalculateNormals();
+                }
+                Part(socket, species + "-cornea-" + suffix, cornea, finish.Cornea, false);
+                for (int lid = 0; lid < 2; lid++)
+                {
+                    var contour = new Vector3[19];
+                    for (int i = 0; i < contour.Length; i++)
+                        contour[i] = LidPoint(0.98f, Mathf.PI * (lid + i / 18f)) + Vector3.forward * 0.002f;
+                    Color rim = ColorFrom(capybara ? (lid == 0 ? "#4A2B20" : "#683D27") : "#292321");
+                    Part(socket, species + "-lid-" + suffix + "-" + lid,
+                        Stroke(contour, lid == 0 ? 0.0065f : 0.0042f, rim), finish.Skin, false);
+                }
             }
 
             static void MakeEar(Transform face, float side, string species, bool capybara, Color coat, Finish finish)
@@ -177,20 +220,20 @@ namespace WindyIslands.Preview
                 if (!capybara)
                     Part(face, species + "-nose", Ellipsoid(new Vector3(0, -0.055f, noseZ),
                         new Vector3(0.076f, 0.052f, 0.044f), ColorFrom("#292421"), 0.78f), finish.Wet);
-                float lip = capybara ? -0.174f : -0.145f;
+                float lip = capybara ? -0.175f : -0.149f;
                 var mouth = new Vector3[9];
                 for (int i = 0; i < mouth.Length; i++)
                 {
                     float across = (i - 4f) / 4f;
                     float x = across * (capybara ? 0.125f : 0.088f);
-                    float y = lip + across * across * 0.018f;
+                    float y = lip + across * across * (capybara ? 0.010f : 0.016f);
                     mouth[i] = new Vector3(x, y, FrontDepth(head, x, y) + 0.0027f);
                 }
-                Part(face, species + "-lip", Stroke(mouth, capybara ? 0.0043f : 0.0039f, ColorFrom("#432B24")), finish.Skin);
+                Part(face, species + "-lip", Stroke(mouth, capybara ? 0.0027f : 0.0031f, ColorFrom("#4A3027")), finish.Skin);
                 Part(face, species + "-philtrum", Stroke(new[] {
                     new Vector3(0, -0.112f, FrontDepth(head, 0, -0.112f) + 0.003f),
                     new Vector3(0, -0.143f, FrontDepth(head, 0, -0.143f) + 0.003f), mouth[4]
-                }, 0.0026f, ColorFrom("#51382B")), finish.Skin);
+                }, 0.0017f, ColorFrom("#674A3C")), finish.Skin);
                 foreach (float side in new[] { -1f, 1f })
                 {
                     string suffix = side < 0 ? "L" : "R";

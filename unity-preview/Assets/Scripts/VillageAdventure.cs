@@ -72,6 +72,7 @@ namespace WindyIslands.Preview
 
         void Start()
         {
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
             controller = gameObject.AddComponent<CharacterController>();
             gameObject.layer = 2;
             LoadAppearanceAndSettings();

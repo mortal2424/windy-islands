@@ -10,6 +10,8 @@ namespace WindyIslands.Preview
         static readonly string[] CostumeNames = { "Авиатор", "Дождевик", "Космонавт", "Без костюма" };
         static readonly string[] Joints = { "ArmL", "ArmR", "FootL", "FootR", "Face", "Tail" };
         readonly Transform[,] rig = new Transform[2, 6];
+        readonly Transform[,] eyes = new Transform[2, 2];
+        readonly Transform[] chests = new Transform[2];
         readonly int[] costume = new int[2];
         int dressing;
         float companionPace;
@@ -44,7 +46,7 @@ namespace WindyIslands.Preview
                 try
                 {
                     var current = JsonUtility.FromJson<PublishedVersion>(request.downloadHandler.text);
-                    if (current != null && current.version_code > 3 &&
+                    if (current != null && current.version_code > 4 &&
                         System.Version.TryParse(current.version, out _))
                     {
                         update = current;
@@ -66,6 +68,9 @@ namespace WindyIslands.Preview
             {
                 for (int joint = 0; joint < Joints.Length; joint++)
                     rig[species, joint] = animals[species].Find(Joints[joint]);
+                eyes[species, 0] = rig[species, 4].Find("EyeL");
+                eyes[species, 1] = rig[species, 4].Find("EyeR");
+                chests[species] = animals[species].Find("Chest");
                 SelectOutfit(species, Mathf.Clamp(PlayerPrefs.GetInt(SavePrefix + "Costume" + species, species == 1 ? 3 : 0), 0, CostumeNames.Length - 1));
             }
             music.volume = PlayerPrefs.GetFloat(SavePrefix + "Music", 0.65f);
@@ -73,7 +78,7 @@ namespace WindyIslands.Preview
             portraitLight = new GameObject("Wardrobe soft light").AddComponent<Light>();
             portraitLight.type = LightType.Point;
             portraitLight.color = new Color(1f, 0.88f, 0.73f);
-            portraitLight.intensity = 2.4f;
+            portraitLight.intensity = 1.48f;
             portraitLight.range = 4.5f;
             portraitLight.enabled = false;
             cameraSpeed = PlayerPrefs.GetFloat(SavePrefix + "Camera", 1f);
@@ -103,8 +108,21 @@ namespace WindyIslands.Preview
             rig[species, 2].localRotation = Quaternion.Euler(flying ? -13 : stride * 36, 0, 0);
             rig[species, 3].localRotation = Quaternion.Euler(flying ? -13 : -stride * 36, 0, 0);
             rig[species, 4].localRotation = Quaternion.Euler(Mathf.Sin(time * 0.89f) * 1.8f, Mathf.Sin(time * 1.7f) * 3.8f, 0);
+            AnimateExpression(species, time, speed);
             if (rig[species, 5])
                 rig[species, 5].localRotation = Quaternion.Euler(0, Mathf.Sin(time * (2.8f + speed * 1.8f)) * (6f + 9f * speed), 0);
+        }
+
+        void AnimateExpression(int species, float time, float pace)
+        {
+            float breathing = Mathf.Sin(time * (2.35f + pace * 1.15f) + species * 0.71f);
+            if (chests[species])
+                chests[species].localScale = new Vector3(1 + breathing * 0.009f, 1 + breathing * 0.005f, 1 + breathing * 0.013f);
+            float cycle = Mathf.Repeat(time + species * 1.37f, species == 0 ? 5.4f : 4.8f);
+            float blink = 1 - Mathf.Clamp01(Mathf.Abs(cycle - 3.28f) / 0.116f);
+            float open = Mathf.Lerp(1f, 0.09f, Mathf.SmoothStep(0, 1, blink));
+            for (int eye = 0; eye < 2; eye++)
+                if (eyes[species, eye]) eyes[species, eye].localScale = new Vector3(1, open, 1);
         }
 
         void SetPaused(bool value)
@@ -124,6 +142,7 @@ namespace WindyIslands.Preview
 
         void FrameOutfit()
         {
+            AnimateExpression(dressing, Time.unscaledTime, 0);
             Transform animal = animals[dressing];
             Vector3 pivot = animal.position + Vector3.up * 0.7f;
             Vector3 offset = animal.rotation * new Vector3(0.84f, 0.34f, 2.35f);
