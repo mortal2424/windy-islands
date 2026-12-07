@@ -14,6 +14,7 @@ namespace WindyIslands.Preview
         float companionPace;
         float cameraSpeed;
         bool wardrobeOpen;
+        Light portraitLight;
         bool checkingUpdate;
         string updateLabel = "Обновления";
         const string Distribution = "https://raw.githubusercontent.com/mortal2424/windy-islands/refs/heads/codex/apk-unity-preview/";
@@ -68,6 +69,12 @@ namespace WindyIslands.Preview
             }
             music.volume = PlayerPrefs.GetFloat(SavePrefix + "Music", 0.65f);
             reward.volume = PlayerPrefs.GetFloat(SavePrefix + "Effects", 0.75f);
+            portraitLight = new GameObject("Wardrobe soft light").AddComponent<Light>();
+            portraitLight.type = LightType.Point;
+            portraitLight.color = new Color(1f, 0.88f, 0.73f);
+            portraitLight.intensity = 2.4f;
+            portraitLight.range = 4.5f;
+            portraitLight.enabled = false;
             cameraSpeed = PlayerPrefs.GetFloat(SavePrefix + "Camera", 1f);
             ApplyShadows(PlayerPrefs.GetInt(SavePrefix + "Shadows", 1) != 0);
         }
@@ -105,6 +112,7 @@ namespace WindyIslands.Preview
             settingsOpen = false;
             if (!paused)
                 wardrobeOpen = false;
+            portraitLight.enabled = false;
             stick = Vector2.zero;
             moveFinger = lookFinger = -1;
             if (!paused)
@@ -118,6 +126,13 @@ namespace WindyIslands.Preview
             Vector3 offset = animal.rotation * new Vector3(0.84f, 0.34f, 2.35f);
             followCamera.transform.position = Vector3.Lerp(followCamera.transform.position, pivot + offset, Time.deltaTime * 9f);
             followCamera.transform.LookAt(pivot);
+            portraitLight.transform.position = pivot + animal.rotation * new Vector3(-0.55f, 0.9f, 1.7f);
+            portraitLight.enabled = true;
+        }
+
+        void OnDisable()
+        {
+            if (portraitLight) Destroy(portraitLight.gameObject);
         }
 
         static void ApplyShadows(bool enabled)

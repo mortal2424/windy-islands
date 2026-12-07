@@ -135,16 +135,22 @@ func refine_animal(game: Node, model: Node3D, capybara: bool) -> void:
 		ear.scale = Vector3(0.82,0.80,0.89) if capybara else Vector3(0.77,1.18,0.84)
 		if not capybara:
 			ear.rotation.z = side*-0.17
-		var brow_at := eye.position + Vector3(side*0.011,0.066,0.011)
-		var brow: MeshInstance3D = game.oval(face,brow_at,Vector3(0.103,0.025,0.032),
+		var brow_at := eye.position + Vector3(side*0.009,0.059,0)
+		brow_at.z = forehead_surface(head.mesh,brow_at).z-0.004
+		var brow: MeshInstance3D = game.oval(face,brow_at,Vector3(0.105,0.021,0.024),
 			Color("#623b28") if capybara else Color("#3e3731"))
 		brow.rotation.z = side*-0.19
 		brow.material_override.roughness = 0.91
 		if capybara:
-			var tooth: MeshInstance3D = game.block(face,Vector3(side*0.025,-0.222,-0.548),
-				Vector3(0.046,0.037,0.017),Color("#ead8b6"))
+			var tooth: MeshInstance3D = game.oval(face,Vector3(side*0.020,-0.207,-0.548),
+				Vector3(0.041,0.034,0.025),Color("#ead8b6"))
 			tooth.rotation.z = side*0.035
 	if capybara:
+		for piece in face.get_children():
+			if piece is MeshInstance3D and piece.material_override is BaseMaterial3D:
+				var finish := piece.material_override as BaseMaterial3D
+				if is_equal_approx(finish.roughness,0.51):
+					piece.hide()
 		var muzzle: MeshInstance3D = game.oval(face,Vector3(0,-0.078,-0.572),Vector3(0.213,0.142,0.087),Color("#58453d"))
 		muzzle.material_override.roughness = 0.78
 		for side in [-1,1]:
@@ -157,6 +163,20 @@ func refine_animal(game: Node, model: Node3D, capybara: bool) -> void:
 		tail.scale = Vector3(1.06,1.14,1.06)
 		add_coat(tail.get_child(0) as MeshInstance3D,false)
 	add_coat(model.get_child(0) as MeshInstance3D,capybara)
+
+func forehead_surface(mesh: Mesh, at: Vector3) -> Vector3:
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var nearest := at
+	var best := INF
+	for vertex in vertices:
+		if vertex.z>0.0:
+			continue
+		var distance := Vector2(vertex.x-at.x,vertex.y-at.y).length_squared()
+		if distance<best:
+			best = distance
+			nearest = vertex
+	return nearest
 
 func head_point(point: Vector3, capybara: bool) -> Vector3:
 	var muzzle := smoothstep(0.14,0.49,-point.z)
