@@ -18,6 +18,8 @@ namespace WindyIslands.Preview
         float cameraSpeed;
         bool wardrobeOpen;
         Light portraitLight;
+        TextMesh[] venueSigns;
+        float playFieldOfView;
         bool checkingUpdate;
         string updateLabel = "Обновления";
         const string Distribution = "https://raw.githubusercontent.com/mortal2424/windy-islands/refs/heads/codex/apk-unity-preview/";
@@ -75,6 +77,8 @@ namespace WindyIslands.Preview
             }
             music.volume = PlayerPrefs.GetFloat(SavePrefix + "Music", 0.65f);
             reward.volume = PlayerPrefs.GetFloat(SavePrefix + "Effects", 0.75f);
+            playFieldOfView = followCamera.fieldOfView;
+            venueSigns = FindObjectsByType<TextMesh>(FindObjectsSortMode.None);
             portraitLight = new GameObject("Wardrobe soft light").AddComponent<Light>();
             portraitLight.type = LightType.Point;
             portraitLight.color = new Color(1f, 0.88f, 0.73f);
@@ -134,6 +138,11 @@ namespace WindyIslands.Preview
             if (!paused)
                 wardrobeOpen = false;
             portraitLight.enabled = false;
+            foreach (Transform animal in animals)
+                animal.gameObject.SetActive(true);
+            foreach (TextMesh sign in venueSigns)
+                sign.gameObject.SetActive(true);
+            followCamera.fieldOfView = playFieldOfView;
             stick = Vector2.zero;
             moveFinger = lookFinger = -1;
             if (!paused)
@@ -143,11 +152,17 @@ namespace WindyIslands.Preview
         void FrameOutfit()
         {
             AnimateExpression(dressing, Time.unscaledTime, 0);
+            for (int i = 0; i < animals.Length; i++)
+                animals[i].gameObject.SetActive(i == dressing);
+            foreach (TextMesh sign in venueSigns)
+                sign.gameObject.SetActive(false);
             Transform animal = animals[dressing];
-            Vector3 pivot = animal.position + Vector3.up * 0.7f;
-            Vector3 offset = animal.rotation * new Vector3(0.84f, 0.34f, 2.35f);
-            followCamera.transform.position = Vector3.Lerp(followCamera.transform.position, pivot + offset, Time.deltaTime * 9f);
-            followCamera.transform.LookAt(pivot);
+            Vector3 pivot = animal.position + Vector3.up * 0.74f;
+            Vector3 offset = animal.rotation * new Vector3(0.55f, 0.27f, 2.45f);
+            followCamera.fieldOfView = 43f;
+            followCamera.transform.position = pivot + offset;
+            Vector3 right = Vector3.Cross(Vector3.up, -offset).normalized;
+            followCamera.transform.LookAt(pivot + right * 0.16f);
             portraitLight.transform.position = pivot + animal.rotation * new Vector3(-0.55f, 0.9f, 1.7f);
             portraitLight.enabled = true;
         }
