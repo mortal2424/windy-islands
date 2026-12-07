@@ -2,14 +2,15 @@
 import json
 import math
 import struct
+import sys
 from pathlib import Path
 
-base = Path(__file__).resolve().parents[1] / "Assets/PreviewData"
+base = Path(sys.argv[1]) if len(sys.argv) == 2 else Path(__file__).resolve().parents[1] / "Assets/PreviewData"
 scene = json.loads((base / "scene.json").read_text())
 blob = (base / "scene-meshes.bytes").read_bytes()
 groups = set()
 next_offset = 0
-assert scene["format"] == 1 and (base / "Textures" / scene["sky"]).is_file()
+assert scene["format"] in (1, 2) and (base / "Textures" / scene["sky"]).is_file()
 for mesh in scene["meshes"]:
     for surface in mesh["surfaces"]:
         offset, vertices, indices = (surface[key] for key in ("offset", "vertices", "indices"))
@@ -26,7 +27,15 @@ for renderer in scene["objects"]:
     assert len(renderer["materials"]) == len(scene["meshes"][renderer["mesh"]]["surfaces"])
     assert all(0 <= material < len(scene["materials"]) for material in renderer["materials"])
     assert all(math.isfinite(value) for field in ("position", "rotation", "scale") for value in renderer[field])
-assert groups == {0, 1, 2}
+assert groups == set(range(3 + len(scene.get("targets", []))))
+if scene["format"] == 2:
+    targets = {target["label"] for target in scene["targets"]}
+    assert {"Compass", "Windmill", "Glider"} <= targets
+    assert sum(label.startswith("Feather ") for label in targets) == 11
+    assert sum(label.startswith("Bell ") for label in targets) == 6
+    assert sum(label.startswith("Outfit ") for label in targets) == 6
+    assert sum(collider["kind"] == 3 for collider in scene["colliders"]) >= 5
+    assert all(0 <= collider["mesh"] < len(scene["meshes"]) for collider in scene["colliders"] if collider["kind"] == 3)
 for material in scene["materials"]:
     for field in ("main", "detail"):
         name = material.get(field)

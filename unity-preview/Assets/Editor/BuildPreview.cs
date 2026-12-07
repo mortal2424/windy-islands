@@ -12,22 +12,30 @@ using UnityEngine.SceneManagement;
 
 namespace WindyIslands.Preview
 {
-    public static class BuildPreview
+    public static partial class BuildPreview
     {
-        const string DataFolder = "Assets/PreviewData";
-        const string Generated = "Assets/GeneratedPreview";
-        const string ScenePath = Generated + "/Village.unity";
+        const string PreviewFolder = "Assets/PreviewData";
+        const string PreviewGenerated = "Assets/GeneratedPreview";
+        const string ScenePath = PreviewGenerated + "/Village.unity";
+        static string dataFolder = PreviewFolder;
+        static string generated = PreviewGenerated;
 
         [Serializable] sealed class PreviewData
         {
             public int format;
             public string sky;
-            public float[] raccoon, capybara;
+            public float[] raccoon, capybara, spawn;
+            public ColliderData[] colliders;
+            public TargetData[] targets, joints;
+            public SignData[] signs;
             public MeshData[] meshes;
             public MaterialData[] materials;
             public ObjectData[] objects;
         }
 
+        [Serializable] sealed class ColliderData { public int kind, mesh; public float[] size, position, rotation; }
+        [Serializable] sealed class TargetData { public string label; public int group; public float[] position; }
+        [Serializable] sealed class SignData { public string label; public float[] position, rotation, color; public float size; }
         [Serializable] sealed class MeshData { public Surface[] surfaces; }
         [Serializable] sealed class Surface { public int offset, vertices, indices; }
         [Serializable] sealed class MaterialData
@@ -35,37 +43,66 @@ namespace WindyIslands.Preview
             public int kind, face = -1;
             public float[] tint, cheek, mask;
             public string main, detail;
-            public float frequency, roughness, metal;
+            public float frequency, roughness, metal, emission;
             public bool strands, tail, belly, ear;
         }
         [Serializable] sealed class ObjectData
         {
-            public string label;
+            public string label, joint;
             public int group, mesh;
             public int[] materials;
             public float[] position, rotation, scale;
         }
 
         [MenuItem("Приключения/Создать сцену сравнения")]
-        public static void Create()
+        public static void Create() => CreateScene(false);
+
+        static void CreateScene(bool adventure)
         {
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 return;
-            var document = JsonUtility.FromJson<PreviewData>(File.ReadAllText(DataFolder + "/scene.json"));
-            if (document == null || document.format != 1)
-                throw new InvalidDataException("Unsupported preview data.");
-            Directory.CreateDirectory(Generated);
+            dataFolder = adventure ? WorldFolder : PreviewFolder;
+            generated = adventure ? AdventureGenerated : PreviewGenerated;
+            string scenePath = adventure ? AdventureScene : ScenePath;
+            var document = JsonUtility.FromJson<PreviewData>(File.ReadAllText(dataFolder + "/scene.json"));
+            if (document == null || document.format != (adventure ? 2 : 1))
+                throw new InvalidDataException("Unsupported village data format.");
+            Directory.CreateDirectory(generated);
             AssetDatabase.Refresh();
             ConfigurePipeline();
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var groups = new[] {
+            var groups = new List<Transform> {
                 new GameObject("Village scenery").transform,
                 new GameObject("Raccoon").transform,
                 new GameObject("Capybara").transform
             };
+            if (adventure)
+            {
+                groups[1].position = Vector(document.raccoon);
+                groups[2].position = Vector(document.capybara);
+                foreach (var target in document.targets)
+                {
+                    var root = new GameObject(target.label).transform;
+                    root.position = Vector(target.position);
+                    groups.Add(root);
+                }
+            }
+
+            var joints = new Dictionary<(int, string), Transform>();
+            if (adventure)
+            {
+                foreach (var target in document.joints)
+                {
+                    var joint = new GameObject(target.label).transform;
+                    joint.SetParent(groups[target.group], false);
+                    joint.position = Vector(target.position);
+                    joints.Add((target.group, target.label), joint);
+                }
+            }
+
             var meshAssets = new Mesh[document.meshes.Length];
-            using (var reader = new BinaryReader(File.OpenRead(DataFolder + "/scene-meshes.bytes")))
+            using (var reader = new BinaryReader(File.OpenRead(dataFolder + "/scene-meshes.bytes")))
             {
                 for (var i = 0; i < meshAssets.Length; i++)
                     meshAssets[i] = DecodeMesh(reader, document.meshes[i]);
@@ -74,23 +111,29 @@ namespace WindyIslands.Preview
             var materials = new Material[document.materials.Length];
             var shader = Shader.Find("Windy Islands/Preview Surface");
             if (shader == null)
-                throw new InvalidOperationException("The URP comparison shader did not import.");
+                throw new InvalidOperationException("The URP village shader did not import.");
             for (var i = 0; i < materials.Length; i++)
                 materials[i] = SaveAsset(BuildMaterial(shader, document.materials[i]), $"surface-{i:0000}.mat");
 
-            var usedByHero = new HashSet<int>();
+            var dynamicMeshes = new HashSet<int>();
             foreach (var item in document.objects)
-                if (item.group != 0) usedByHero.Add(item.mesh);
-            foreach (var index in usedByHero)
-                meshAssets[index] = SaveAsset(meshAssets[index], $"hero-mesh-{index:0000}.asset");
+                if (item.group != 0) dynamicMeshes.Add(item.mesh);
+            if (adventure)
+                foreach (var collision in document.colliders)
+                    if (collision.kind == 3) dynamicMeshes.Add(collision.mesh);
+            foreach (var index in dynamicMeshes)
+                meshAssets[index] = SaveAsset(meshAssets[index], $"dynamic-mesh-{index:0000}.asset");
 
             AddScenery(document.objects, meshAssets, materials, groups[0]);
             foreach (var item in document.objects)
             {
                 if (item.group == 0) continue;
                 var visual = new GameObject(item.label);
-                visual.transform.SetParent(groups[item.group], false);
-                visual.transform.localPosition = Vector(item.position);
+                var group = groups[item.group];
+                if (!string.IsNullOrEmpty(item.joint) && joints.TryGetValue((item.group, item.joint), out var joint))
+                    group = joint;
+                visual.transform.SetParent(group, false);
+                visual.transform.localPosition = Vector(item.position) - group.position;
                 visual.transform.localRotation = Rotation(item.rotation);
                 visual.transform.localScale = Vector(item.scale);
                 visual.AddComponent<MeshFilter>().sharedMesh = meshAssets[item.mesh];
@@ -100,30 +143,39 @@ namespace WindyIslands.Preview
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
             }
             for (var i = 0; i < meshAssets.Length; i++)
-                if (!usedByHero.Contains(i)) UnityEngine.Object.DestroyImmediate(meshAssets[i]);
+                if (!dynamicMeshes.Contains(i)) UnityEngine.Object.DestroyImmediate(meshAssets[i]);
 
-            MakeLighting(document);
-            var camera = new GameObject("Comparison camera").AddComponent<Camera>();
+            MakeLighting(document, adventure);
+            var camera = new GameObject(adventure ? "Adventure camera" : "Comparison camera").AddComponent<Camera>();
             camera.tag = "MainCamera";
-            camera.fieldOfView = 46;
+            camera.fieldOfView = adventure ? 61f : 46f;
             camera.nearClipPlane = 0.08f;
-            camera.farClipPlane = 120f;
-            var director = camera.gameObject.AddComponent<PreviewCamera>();
-            director.Configure(Vector(document.raccoon), Vector(document.capybara));
-            director.Place(0, 0, 1);
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            camera.farClipPlane = adventure ? 160f : 120f;
+            if (adventure)
+                ConfigureAdventure(document, groups, meshAssets, camera);
+            else
+            {
+                var director = camera.gameObject.AddComponent<PreviewCamera>();
+                director.Configure(Vector(document.raccoon), Vector(document.capybara));
+                director.Place(0, 0, 1);
+            }
+            EditorSceneManager.SaveScene(scene, scenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(scenePath, true) };
             AssetDatabase.SaveAssets();
-            Debug.Log($"Created Unity comparison scene with {meshAssets.Length} mesh assets and {document.objects.Length} renderers.");
+            Debug.Log($"Created {scenePath} with {meshAssets.Length} meshes and {document.objects.Length} renderers.");
         }
 
         [MenuItem("Приключения/Собрать пробный APK")]
-        public static void BuildAndroid()
+        public static void BuildAndroid() => BuildApk(ScenePath, false);
+
+        static void BuildApk(string scenePath, bool adventure)
         {
-            if (!File.Exists(ScenePath))
+            if (!File.Exists(scenePath))
                 throw new InvalidOperationException("Create the comparison scene first.");
             Directory.CreateDirectory("Builds");
             PlayerSettings.productName = "Приключения · Unity";
+            PlayerSettings.bundleVersion = adventure ? "1.1" : "1.0";
+            PlayerSettings.Android.bundleVersionCode = adventure ? 2 : 1;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.windyislands.unitypreview");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
@@ -132,10 +184,10 @@ namespace WindyIslands.Preview
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             EditorUserBuildSettings.buildAppBundle = false;
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes = new[] { ScenePath },
+                scenes = new[] { scenePath },
                 target = BuildTarget.Android,
-                locationPathName = "Builds/windy-islands-unity-preview.apk",
-                options = BuildOptions.Development
+                locationPathName = adventure ? "Builds/windy-islands-unity.apk" : "Builds/windy-islands-unity-preview.apk",
+                options = adventure ? BuildOptions.None : BuildOptions.Development
             });
             if (result.summary.result != BuildResult.Succeeded)
                 throw new InvalidOperationException($"Android build ended with {result.summary.result}.");
@@ -252,6 +304,7 @@ namespace WindyIslands.Preview
             material.SetFloat("_Frequency", info.frequency);
             material.SetFloat("_Roughness", info.roughness);
             material.SetFloat("_Metal", info.metal);
+            material.SetFloat("_Glow", info.emission);
             material.SetVector("_Features", new Vector4(info.strands ? 1 : 0, info.tail ? 1 : 0, info.belly ? 1 : 0, info.ear ? 1 : 0));
             if (info.kind == 5)
             {
@@ -263,7 +316,7 @@ namespace WindyIslands.Preview
             return material;
         }
 
-        static void MakeLighting(PreviewData document)
+        static void MakeLighting(PreviewData document, bool adventure)
         {
             var skyShader = Shader.Find("Skybox/Panoramic");
             if (skyShader != null)
@@ -287,6 +340,16 @@ namespace WindyIslands.Preview
             sun.shadows = LightShadows.Soft;
             RenderSettings.sun = sun;
 
+            if (adventure)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.fogStartDistance = 35f;
+                RenderSettings.fogEndDistance = 120f;
+                RenderSettings.fogColor = new Color(0.60f, 0.72f, 0.83f);
+                return;
+            }
+
             var rim = new GameObject("Portrait soft fill").AddComponent<Light>();
             rim.type = LightType.Point;
             rim.transform.position = new Vector3(0.35f,2.01f,-5.95f);
@@ -297,7 +360,7 @@ namespace WindyIslands.Preview
 
         static T SaveAsset<T>(T data, string name) where T : UnityEngine.Object
         {
-            var path = Generated + "/" + name;
+            var path = generated + "/" + name;
             var existing = AssetDatabase.LoadAssetAtPath<T>(path);
             if (existing == null)
             {
@@ -312,7 +375,7 @@ namespace WindyIslands.Preview
         static void AssignTexture(Material material, string field, string name)
         {
             if (!string.IsNullOrEmpty(name))
-                material.SetTexture(field, AssetDatabase.LoadAssetAtPath<Texture>(DataFolder + "/Textures/" + name));
+                material.SetTexture(field, AssetDatabase.LoadAssetAtPath<Texture>(dataFolder + "/Textures/" + name));
         }
 
         static Quaternion Rotation(float[] parts) => new Quaternion(parts[0],parts[1],parts[2],parts[3]);

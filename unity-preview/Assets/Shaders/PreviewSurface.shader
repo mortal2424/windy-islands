@@ -12,6 +12,7 @@ Shader "Windy Islands/Preview Surface"
         _Frequency ("Frequency", Float) = 1
         _Roughness ("Roughness", Range(0,1)) = 0.86
         _Metal ("Metallic", Range(0,1)) = 0
+        _Glow ("Glow", Float) = 0
         _Features ("Strands, tail, belly, ear", Vector) = (0,0,0,0)
         [HideInInspector] _Cutoff ("Alpha cutoff", Range(0,1)) = 0.48
         [HideInInspector] _AlphaClip ("Alpha clip", Float) = 0
@@ -42,7 +43,7 @@ Shader "Windy Islands/Preview Surface"
             TEXTURE2D(_Detail); SAMPLER(sampler_Detail);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST, _BaseColor, _Cheek, _Mask, _Features;
-                float _Kind, _Face, _Frequency, _Roughness, _Metal, _Cutoff, _AlphaClip, _Cull;
+                float _Kind, _Face, _Frequency, _Roughness, _Metal, _Cutoff, _AlphaClip, _Cull, _Glow;
             CBUFFER_END
 
             struct Attributes
@@ -120,7 +121,7 @@ Shader "Windy Islands/Preview Surface"
                 float3 albedo = _BaseColor.rgb*texel.rgb;
                 float occlusion = 1;
                 float smoothness = 1-_Roughness;
-                float3 emission = 0;
+                float3 emission = _BaseColor.rgb * _Glow * 0.55;
                 if (_Kind == 1)
                 {
                     albedo = Triplanar(i.positionWS*_Frequency,n)*_BaseColor.rgb;
@@ -165,6 +166,15 @@ Shader "Windy Islands/Preview Surface"
                     albedo = _BaseColor.rgb*(0.61+dot(thread,float3(0.34,0.53,0.13))*0.68);
                 }
                 if (_Kind == 5) clip(texel.a-_Cutoff);
+                if (_Kind == 6)
+                {
+                    float2 waterUv = i.uv * float2(45,12);
+                    float folds = sin(waterUv.x+sin(waterUv.y*3-_Time.y*3.6))*0.5+0.5;
+                    float ripples = sin(waterUv.y*4-_Time.y*9+folds*2)*0.5+0.5;
+                    float foam = smoothstep(0.65,0.99,folds*ripples);
+                    albedo = lerp(_BaseColor.rgb*0.54,float3(0.73,0.91,0.94),foam*0.83+folds*0.13);
+                    emission += albedo*0.22;
+                }
 
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = albedo;
