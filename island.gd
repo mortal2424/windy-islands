@@ -301,15 +301,25 @@ func dress_model(target: Node3D, outfit: int, which_hero: int) -> void:
 		0:
 			clothing_finish.scarf(target)
 			clothing_finish.pack(target)
-			clothing_finish.cloth(target,Vector3(0,1.22,-0.05),Vector3(0.73,0.087,0.66),Color("#6d4e40"),true)
+			clothing_finish.cloth(target,Vector3(0,1.222,0.084),Vector3(0.73,0.085,0.47),Color("#6d4e40"),true)
+			var buckle := block(target,Vector3(0,1.240,-0.293),Vector3(0.101,0.026,0.029),Color("#977052"))
+			buckle.material_override.metallic = 0.48
 			for side in [-1,1]:
-				var rim := oval(target,Vector3(side*0.157,1.239,-0.227),Vector3(0.286,0.220,0.179),Color("#b17a4c"))
-				rim.material_override.roughness = 0.58
-				rim.material_override.metallic = 0.46
-				var lens := oval(target,Vector3(side*0.157,1.24,-0.293),Vector3(0.204,0.156,0.063),Color("#526f83"))
+				var brass := TorusMesh.new()
+				brass.inner_radius = 0.081
+				brass.outer_radius = 0.118
+				brass.rings = 24
+				brass.ring_segments = 10
+				var rim := mesh(target,brass,Vector3(side*0.133,1.244,-0.287),Color("#c28e52"))
+				rim.rotation.x = PI/2.0
+				rim.rotation.z = side*0.10
+				rim.scale = Vector3(1.0,0.93,0.88)
+				rim.material_override.roughness = 0.41
+				rim.material_override.metallic = 0.53
+				var lens := oval(target,Vector3(side*0.133,1.244,-0.292),Vector3(0.168,0.146,0.048),Color("#4f778b"))
 				lens.material_override.roughness = 0.22
-				lens.material_override.metallic = 0.19
-				oval(target,Vector3(side*0.157-0.041,1.27,-0.321),Vector3(0.077,0.025,0.016),Color("#b7d5d3"))
+				lens.material_override.metallic = 0.12
+				oval(target,Vector3(side*0.133-0.027,1.268,-0.313),Vector3(0.053,0.017,0.009),Color("#bed4c8"))
 		1:
 			var yellow := Color("#df9e32")
 			clothing_finish.cloth(target,Vector3(0,0.47,0.059),Vector3(0.85,0.67,0.84),yellow)

@@ -44,7 +44,9 @@ void fragment() {
 		float front = 1.0-smoothstep(-0.20,0.075,head.z);
 		float cheek = 1.0-smoothstep(0.76,1.04,length((vec2(abs(head.x),head.y)-vec2(0.235,-0.11))/vec2(0.235,0.152)));
 		float nose_bridge = 1.0-smoothstep(0.7,1.12,length((head.xy-vec2(0,-0.055))/vec2(0.18,0.23)));
-		color = mix(color,cheek_color.rgb,max(cheek,nose_bridge)*front);
+		float ruff = (1.0-smoothstep(0.085,0.18,abs(head.y+0.105)))
+			*smoothstep(0.30,0.51,abs(head.x))*(1.0-smoothstep(-0.05,0.22,head.z));
+		color = mix(color,cheek_color.rgb,max(max(cheek,nose_bridge)*front,ruff*0.72));
 		vec2 mask_uv = vec2((abs(head.x)-0.207)/0.198,(head.y-0.046+0.14*(abs(head.x)-0.207))/0.119);
 		float mask = 1.0-smoothstep(0.78,1.11,length(mask_uv));
 		color = mix(color,mask_color.rgb,mask*front);
@@ -53,6 +55,10 @@ void fragment() {
 	} else if (face_species == 1) {
 		float snout = (1.0-smoothstep(-0.37,-0.18,head.z))*(1.0-smoothstep(-0.12,0.04,head.y));
 		color = mix(color,cheek_color.rgb,snout*0.92);
+		float seam = (1.0-smoothstep(0.002,0.018,abs(head.x)))
+			*smoothstep(-0.21,-0.14,head.y)*(1.0-smoothstep(-0.072,-0.025,head.y))
+			*(1.0-smoothstep(-0.50,-0.38,head.z));
+		color *= 1.0-seam*0.22;
 	}
 	// Blend the markings from the front reference across the sculpted face.
 	// Eyes, nostrils and the smile retain their own animated geometry.
@@ -67,7 +73,7 @@ void fragment() {
 		float exclude_eyes = smoothstep(0.73,1.45,length((vec2(abs(head.x),head.y)-eye_center)/vec2(0.091,0.075)));
 		float nose_mask = smoothstep(0.58,1.28,length((head.xy-vec2(0.0,-0.066))/vec2(raccoon?0.105:0.174,0.060)));
 		float mouth_mask = smoothstep(0.58,1.19,length((head.xy-vec2(0.0,raccoon?-0.19:-0.22))/vec2(0.15,0.084)));
-		float projection = 0.78*face_weight*exclude_eyes*nose_mask*mouth_mask*(1.0-smoothstep(0.15,0.31,head.y));
+		float projection = (raccoon ? 0.71 : 0.46)*face_weight*exclude_eyes*nose_mask*mouth_mask*(1.0-smoothstep(0.15,0.31,head.y));
 		color = mix(color,reference.rgb,projection);
 	}
 	float micro = (fibers_value-0.5)*0.42+(undercoat-0.5)*0.12;

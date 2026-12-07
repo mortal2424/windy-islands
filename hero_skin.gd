@@ -1,7 +1,8 @@
 extends RefCounted
 
 const FUR := preload("res://fur.gdshader")
-const FACE_MESH := preload("res://face_mesh.gd")
+const HEAD_MESHES := [preload("res://art/characters/raccoon-head.obj"),preload("res://art/characters/capybara-head.obj")]
+const SMILE_MESHES := [preload("res://art/characters/raccoon-smile.obj"),preload("res://art/characters/capybara-smile.obj")]
 const SHAPES := preload("res://character_shapes.gd")
 const EYE := preload("res://eye.gdshader")
 const CREAM := Color("#f0d2aa")
@@ -47,12 +48,12 @@ func eye(face: Node3D, at: Vector3, width: float, side: int) -> void:
 	var eye_socket := joint(face,"EyeL" if side < 0 else "EyeR",at)
 	eye_socket.rotation.y = -direction*(0.31 if species==1 else 0.17)
 	eye_socket.rotation.z = direction*0.10
-	fur(eye_socket,Vector3(0,0,0.030),Vector3(width*1.10,0.146 if species==0 else 0.132,0.102),DARK if species==0 else Color("#644738"))
-	var globe: MeshInstance3D = game.oval(eye_socket,Vector3(0,0.0,-0.025),Vector3(width,0.127 if species==0 else 0.113,0.124),IRIS)
+	fur(eye_socket,Vector3(0,0,0.027),Vector3(width*1.13,0.127 if species==0 else 0.109,0.086),DARK if species==0 else Color("#644738"))
+	var globe: MeshInstance3D = game.oval(eye_socket,Vector3(0,0.0,-0.025),Vector3(width,0.104 if species==0 else 0.088,0.108),IRIS)
 	var finish := ShaderMaterial.new()
 	finish.shader = EYE
 	finish.set_shader_parameter("iris",Color("#996237") if species==0 else Color("#644028"))
-	finish.set_shader_parameter("sclera",Color("#9f856e") if species==0 else Color("#7b604d"))
+	finish.set_shader_parameter("sclera",Color("#80624c") if species==0 else Color("#5b3e2e"))
 	finish.set_shader_parameter("look",-direction*0.068)
 	globe.material_override = finish
 
@@ -95,7 +96,7 @@ func whiskers(face: Node3D, side: int) -> void:
 			fiber.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func sculpt_face(face: Node3D, tint: Color, muzzle: Color) -> void:
-	var geometry := FACE_MESH.build(species)
+	var geometry: ArrayMesh = HEAD_MESHES[species]
 	var model: MeshInstance3D = game.mesh(face,geometry,Vector3.ZERO,tint)
 	var shader_material := ShaderMaterial.new()
 	shader_material.shader = FUR
@@ -121,10 +122,15 @@ func fur_outline(source: ArrayMesh) -> ArrayMesh:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 755+species
-	for index in range(0,points.size(),2):
+	var covered: Dictionary = {}
+	for index in range(0,points.size(),3):
 		var point := points[index]
+		var cell := point.snapped(Vector3.ONE*0.006)
+		if covered.has(cell):
+			continue
+		covered[cell] = true
 		var normal := normals[index]
-		if (absf(normal.x)<0.46 and point.y<0.23) or (point.z < -0.34) or point.y < -0.15 or (species==1 and point.y>0.20):
+		if (absf(normal.x)<0.46 and point.y<0.23) or (point.z < -0.34) or point.y < -0.15 or (species==1 and (point.y>0.17 or point.z < -0.15)):
 			continue
 		var sweep := Vector3(0.96*signf(point.x),-0.38,0.38)
 		if point.y > 0.24:
@@ -140,26 +146,15 @@ func fur_outline(source: ArrayMesh) -> ArrayMesh:
 	return tool.commit()
 
 func mouth(face: Node3D) -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half_width := 0.163 if species==0 else 0.174
-	var center := -0.154 if species==0 else -0.197
-	for index in range(20):
-		var a := -1.0+index*0.1
-		var b := a+0.1
-		for mark in [Vector2(a,0),Vector2(b,1),Vector2(a,1),Vector2(a,0),Vector2(b,0),Vector2(b,1)]:
-			var u: Vector2 = mark
-			var curve := sqrt(maxf(0.0,1.0-u.x*u.x))
-			var top := center+0.043*u.x*u.x
-			var edge := FACE_MESH.front(u.x*half_width,top-u.y*curve*(0.090 if species==0 else 0.052),species)
-			tool.set_normal(Vector3.FORWARD)
-			tool.add_vertex(edge+Vector3.FORWARD*0.005)
-	var smile: MeshInstance3D = game.mesh(face,tool.commit(),Vector3.ZERO,Color("#342122"))
+	var smile: MeshInstance3D = game.mesh(face,SMILE_MESHES[species],Vector3.ZERO,Color("#362423"))
 	smile.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var tongue := FACE_MESH.front(0.005,center-(0.057 if species==0 else 0.034),species)
-	smooth(face,tongue+Vector3.FORWARD*0.009,Vector3(0.086,0.025,0.020),Color("#bd766a"),0.70)
-	var upper := FACE_MESH.front(0.0,center-0.016,species)
-	smooth(face,upper+Vector3.FORWARD*0.006,Vector3(0.099,0.026,0.022),Color("#e9d3ac"),0.56)
+	smile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tongue := Vector3(0,-0.213,-0.439) if species==0 else Vector3(0,-0.240,-0.497)
+	smooth(face,tongue+Vector3.FORWARD*0.009,Vector3(0.081,0.021,0.018),Color("#ac6b60"),0.76)
+	var upper := Vector3(0,-0.182,-0.454) if species==0 else Vector3(0,-0.220,-0.531)
+	var width := 0.109 if species==0 else 0.091
+	for side in [-1,1]:
+		smooth(face,upper+Vector3(side*width*0.22,0,-0.010),Vector3(width*0.43,0.027,0.026),Color("#e4cfb4"),0.63)
 
 func striped_tail(tail: Node3D, gray: Color) -> void:
 	var outil := SurfaceTool.new()
@@ -211,13 +206,10 @@ func raccoon(model: Node3D) -> void:
 	sculpt_face(face,gray,CREAM)
 	for side in [-1,1]:
 		ear(face,side,Vector3(side*0.323,0.284,0.025),gray.lightened(0.09))
-		for tuft_index in range(3):
-			var tuft := fur(face,Vector3(side*(0.36+tuft_index*0.030),-0.071-tuft_index*0.057,-0.112),Vector3(0.287,0.095,0.19),CREAM.darkened(tuft_index*0.06))
-			tuft.rotation.z = -side*(0.14+tuft_index*0.31)
-		eye(face,Vector3(side*0.184,0.084,-0.292),0.144,side)
+		eye(face,Vector3(side*0.183,0.079,-0.291),0.112,side)
 		whiskers(face,side)
 	mouth(face)
-	nose(face,Vector3(0,-0.067,-0.484),0.171)
+	nose(face,Vector3(0,-0.067,-0.495),0.157)
 	var tail := joint(model,"Tail",Vector3(0,0.35,0.24))
 	striped_tail(tail,gray)
 
@@ -232,11 +224,11 @@ func capybara(model: Node3D) -> void:
 	var face := joint(model,"Face",Vector3(0,0.91,-0.116))
 	sculpt_face(face,coat,snout)
 	for side in [-1,1]:
-		ear(face,side,Vector3(side*0.273,0.302,0.075),coat.darkened(0.22))
-		eye(face,Vector3(side*0.217,0.088,-0.246),0.112,side)
+		ear(face,side,Vector3(side*0.282,0.305,0.065),coat.darkened(0.17))
+		eye(face,Vector3(side*0.208,0.088,-0.322),0.087,side)
 		whiskers(face,side)
 		# Capybaras have a wide, softly squared muzzle with two dark nostrils.
-		smooth(face,Vector3(side*0.102,-0.064,-0.56),Vector3(0.076,0.050,0.045),NOSE,0.51).rotation.z = side*0.24
+		smooth(face,Vector3(side*0.081,-0.054,-0.582),Vector3(0.064,0.038,0.028),NOSE,0.51).rotation.z = side*0.24
 	mouth(face)
 
 static func animate(model: Node3D, time: float, pace: float, flying: bool) -> void:
