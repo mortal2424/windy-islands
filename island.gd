@@ -84,7 +84,7 @@ func _ready() -> void:
 	camera.fov = 61
 	add_child(portrait_light)
 	portrait_light.light_color = Color("#ffe0ac")
-	portrait_light.light_energy = 1.10
+	portrait_light.light_energy = 0.90
 	portrait_light.omni_range = 4.1
 	portrait_light.hide()
 	camera.position = hero.position + Vector3(0, 5, 8)
@@ -604,7 +604,7 @@ func _physics_process(delta: float) -> void:
 		var preview := hero.position + Vector3(0.9,1.3,-2.55).rotated(Vector3.UP, raccoon.rotation.y)
 		camera.position = camera.position.lerp(preview, minf(1, delta * 12))
 		camera.look_at(hero.position + Vector3(-0.58,0.72,0).rotated(Vector3.UP, raccoon.rotation.y))
-		portrait_light.position = hero.position + Vector3(-0.47,1.93,-1.6).rotated(Vector3.UP,raccoon.rotation.y)
+		portrait_light.position = hero.position + Vector3(-0.50,1.70,-1.66).rotated(Vector3.UP,raccoon.rotation.y)
 		return
 	elapsed += delta
 	sails.rotate_z(delta * 0.24)

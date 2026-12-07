@@ -1,7 +1,7 @@
 extends RefCounted
 
-const ROWS := 34
-const COLUMNS := 56
+const ROWS := 40
+const COLUMNS := 64
 
 # A continuous surface joins the brow, cheeks and muzzle.
 static func build(species: int) -> ArrayMesh:
@@ -52,15 +52,20 @@ static func join(a: float, b: float, width: float) -> float:
 	return minf(a,b)-overlap*overlap*width*0.25
 
 static func head_shape(p: Vector3, species: int) -> float:
+	var symmetric := Vector3(absf(p.x),p.y,p.z)
 	if species == 0:
-		var skull := ellipse(p,Vector3(0,0.014,0.022),Vector3(0.425,0.355,0.343))
-		var cheek := ellipse(Vector3(absf(p.x),p.y,p.z),Vector3(0.233,-0.112,-0.102),Vector3(0.214,0.161,0.267))
-		var muzzle := ellipse(p,Vector3(0,-0.113,-0.322),Vector3(0.227,0.119,0.177))
-		return join(join(skull,cheek,0.087),muzzle,0.080)
-	var skull := ellipse(p,Vector3(0,0.035,0.021),Vector3(0.375,0.348,0.351),2.2)
-	var bridge := ellipse(p,Vector3(0,-0.007,-0.234),Vector3(0.286,0.257,0.251),2.35)
-	var muzzle := ellipse(p,Vector3(0,-0.137,-0.395),Vector3(0.293,0.162,0.265),2.8)
-	return join(join(skull,bridge,0.086),muzzle,0.094)
+		var skull := ellipse(p,Vector3(0,0.032,0.007),Vector3(0.393,0.359,0.338))
+		var ruff := ellipse(symmetric,Vector3(0.220,-0.089,-0.075),Vector3(0.258,0.169,0.255),2.14)
+		var muzzle := ellipse(p,Vector3(0,-0.111,-0.306),Vector3(0.204,0.122,0.185),2.15)
+		var bridge := ellipse(p,Vector3(0,0.017,-0.253),Vector3(0.137,0.199,0.161))
+		var smooth_skin := join(join(skull,ruff,0.092),join(muzzle,bridge,0.079),0.079)
+		var eye_socket := ellipse(symmetric,Vector3(0.186,0.084,-0.359),Vector3(0.104,0.083,0.112))
+		return -join(-smooth_skin,eye_socket,0.035)
+	var skull := ellipse(p,Vector3(0,0.011,0.027),Vector3(0.383,0.354,0.342),2.18)
+	var cheek := ellipse(symmetric,Vector3(0.166,-0.128,-0.162),Vector3(0.226,0.222,0.239),2.28)
+	var bridge := ellipse(p,Vector3(0,0.019,-0.219),Vector3(0.278,0.235,0.234),2.4)
+	var muzzle := ellipse(p,Vector3(0,-0.119,-0.346),Vector3(0.285,0.172,0.235),2.7)
+	return join(join(join(skull,cheek,0.08),bridge,0.087),muzzle,0.091)
 
 static func gradient(p: Vector3, species: int) -> Vector3:
 	var dx := Vector3(0.001,0,0)

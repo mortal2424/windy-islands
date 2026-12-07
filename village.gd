@@ -15,6 +15,9 @@ var grass: ShaderMaterial
 var stone: ShaderMaterial
 var paving: ShaderMaterial
 var tiles: ShaderMaterial
+var crown_tiles: ShaderMaterial
+var roof_profiles: ArrayMesh
+var limestone: ShaderMaterial
 var timber: ShaderMaterial
 var bark: ShaderMaterial
 var plaster: Dictionary = {}
@@ -23,13 +26,22 @@ var vegetation: RefCounted
 func _init(game: Node3D) -> void:
 	level = game
 	rng.seed = 8219
-	grass = surface("grass", Color("#849866"), 0.32)
-	stone = surface("cliff", Color("#e4ddd7"), 0.33)
-	stone.set_shader_parameter("saturation",0.70)
-	paving = surface("paving", Color("#c4bbb0"), 0.56)
-	paving.set_shader_parameter("saturation",0.57)
-	tiles = surface("tiles", Color("#bd9f92"), 0.59)
+	grass = surface("grass", Color("#92a178"), 0.39)
+	weather(grass,"moss",0.37)
+	stone = surface("strata", Color("#dfd4c4"), 0.41)
+	stone.set_shader_parameter("saturation",0.76)
+	stone.set_shader_parameter("cliff_layers",true)
+	weather(stone,"moss",0.39)
+	limestone = surface("limestone",Color("#e6d9c1"),0.86)
+	weather(limestone,"moss",0.16)
+	paving = surface("paving", Color("#cbcbc1"), 0.87)
+	paving.set_shader_parameter("saturation",0.48)
+	weather(paving,"limestone",0.35)
+	tiles = surface("tiles", Color("#bc9a8b"), 0.69)
 	tiles.set_shader_parameter("saturation",0.78)
+	crown_tiles = surface("clay",Color("#ba9a89"),0.96)
+	weather(crown_tiles,"limestone",0.13)
+	roof_profiles = bake_roof_profiles()
 	timber = surface("oak",Color("#ad8e75"),0.67)
 	bark = surface("oak",Color("#705e45"),1.25)
 	vegetation = VEGETATION.new(game)
@@ -41,6 +53,28 @@ func surface(texture_name: String, tint: Color, scale: float) -> ShaderMaterial:
 	value.set_shader_parameter("tint", tint)
 	value.set_shader_parameter("frequency", scale)
 	return value
+
+func weather(base: ShaderMaterial, texture_name: String, strength: float) -> void:
+	base.set_shader_parameter("weather_map",load("res://art/%s.jpg" % texture_name))
+	base.set_shader_parameter("weathering",strength)
+
+func bake_roof_profiles() -> ArrayMesh:
+	var builder := SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in range(14):
+		var z := -1.54+row*0.235
+		for slab in range(5):
+			var left := -0.90+slab*0.36
+			var right := left+0.37
+			for wedge in range(5):
+				var a := -PI*0.46+wedge*PI*0.185
+				var b := a+PI*0.185
+				for mark in [Vector2(left,a),Vector2(right,a),Vector2(left,b),Vector2(right,a),Vector2(right,b),Vector2(left,b)]:
+					var value: Vector2 = mark
+					builder.set_normal(Vector3(0,cos(value.y),sin(value.y)))
+					var offset := 0.015 if slab%2==0 else 0.0
+					builder.add_vertex(Vector3(value.x,0.091+cos(value.y)*0.073+offset,z+sin(value.y)*0.105))
+	return builder.commit()
 
 func wall_finish(tint: Color) -> ShaderMaterial:
 	if not plaster.has(tint):
@@ -63,13 +97,21 @@ func land(center: Vector3, width: float, depth: float, seed_index: int) -> void:
 		var a := Vector3(points[index].x, 0, points[index].y)
 		var b := Vector3(points[next].x, 0, points[next].y)
 		triangle(surface_mesh, Vector3.ZERO, a, b, Vector3.UP)
-		var lower_a := a * 0.83 + Vector3.DOWN * (3.5 + 0.65*sin(index*1.7))
-		var lower_b := b * 0.83 + Vector3.DOWN * (3.5 + 0.65*sin(next*1.7))
-		var tip_a := a * 0.29 + Vector3.DOWN * (8.3 + sin(index*1.3))
-		var tip_b := b * 0.29 + Vector3.DOWN * (8.3 + sin(next*1.3))
+		var crown_a := a*0.985 + Vector3.DOWN * (0.58+0.19*sin(index*1.29+seed_index))
+		var crown_b := b*0.985 + Vector3.DOWN * (0.58+0.19*sin(next*1.29+seed_index))
+		var shelf_a := a*(0.92+0.052*sin(index*2.0)) + Vector3.DOWN * (1.52+0.48*sin(index*2.2))
+		var shelf_b := b*(0.92+0.052*sin(next*2.0)) + Vector3.DOWN * (1.52+0.48*sin(next*2.2))
+		var lower_a := a*(0.70+0.10*sin(index*1.45)) + Vector3.DOWN * (4.35+0.82*sin(index*1.7))
+		var lower_b := b*(0.70+0.10*sin(next*1.45)) + Vector3.DOWN * (4.35+0.82*sin(next*1.7))
+		var tip_a := a*(0.23+0.08*sin(index*1.9)) + Vector3.DOWN * (9.0 + 1.42*sin(index*1.3))
+		var tip_b := b*(0.23+0.08*sin(next*1.9)) + Vector3.DOWN * (9.0 + 1.42*sin(next*1.3))
 		var outline := (a+b).normalized()
-		cliff_face(edges,a,lower_a,b,outline)
-		cliff_face(edges,b,lower_a,lower_b,outline)
+		cliff_face(edges,a,crown_a,b,outline)
+		cliff_face(edges,b,crown_a,crown_b,outline)
+		cliff_face(edges,crown_a,shelf_a,crown_b,outline)
+		cliff_face(edges,crown_b,shelf_a,shelf_b,outline)
+		cliff_face(edges,shelf_a,lower_a,shelf_b,outline)
+		cliff_face(edges,shelf_b,lower_a,lower_b,outline)
 		cliff_face(edges,lower_a,tip_a,lower_b,outline)
 		cliff_face(edges,lower_b,tip_a,tip_b,outline)
 	var floor_mesh: MeshInstance3D = level.mesh(level, surface_mesh.commit(), center, Color.WHITE)
@@ -107,7 +149,9 @@ func home(at: Vector3, wall: Color, turn := 0.0, height := 2.5) -> void:
 	for side in [-1,1]:
 		var roof: MeshInstance3D = level.block(house,Vector3(side*0.79,height+0.44,0),Vector3(1.85,0.18,3.34),Color.WHITE,true)
 		roof.rotation.z = -side*0.52
-		roof.material_override = tiles
+		roof.material_override = crown_tiles
+		var ridges: MeshInstance3D = level.mesh(roof,roof_profiles,Vector3.ZERO,Color.WHITE)
+		ridges.material_override = crown_tiles
 		for index in range(8):
 			var eave: MeshInstance3D = level.cylinder(house,Vector3(side*1.60,height+0.018,-1.41+index*0.39),0.093,0.112,0.32,Color("#ad6346"),9)
 			eave.rotation.z = side*PI/2.0
@@ -128,7 +172,13 @@ func home(at: Vector3, wall: Color, turn := 0.0, height := 2.5) -> void:
 			level.block(house,Vector3(side*1.285,1.39+strip*0.12,1.567),Vector3(0.17,0.029,0.028),TEAL.darkened(0.13))
 	level.block(house,Vector3(0,0.58,1.43),Vector3(0.67,1.17,0.13),TEAL)
 	level.oval(house,Vector3(0.22,0.58,1.53),Vector3.ONE*0.13,GOLD)
-	level.block(house,Vector3(0,0.07,1.62),Vector3(1.08,0.14,0.39),STONE,true)
+	level.block(house,Vector3(0,0.07,1.62),Vector3(1.08,0.14,0.39),STONE,true).material_override = limestone
+	# Low limestone courses soften the joins between walls and grassy ground.
+	for side in [-1,1]:
+		for index in range(7):
+			var footing: MeshInstance3D = level.block(house,Vector3(side*1.57,0.09,-1.24+index*0.41),Vector3(0.19,0.19,0.38),STONE)
+			footing.rotation.y = sin(index*1.82)*0.06
+			footing.material_override = limestone
 	level.block(house,Vector3(0.92,height+0.66,-0.76),Vector3(0.41,0.94,0.52),Color("#a06c5e"))
 	level.block(house,Vector3(0.92,height+1.13,-0.76),Vector3(0.51,0.14,0.61),STONE)
 	# The rear roof silhouette is filled with plaster.

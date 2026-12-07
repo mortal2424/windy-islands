@@ -5,6 +5,7 @@ uniform vec4 fur_color : source_color;
 uniform sampler2D fibers : source_color, filter_linear_mipmap, repeat_enable;
 uniform float texture_scale = 2.0;
 uniform int face_species = -1;
+uniform sampler2D facial_albedo : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool striped_tail = false;
 uniform vec4 cheek_color : source_color = vec4(0.94,0.77,0.53,1.0);
 uniform vec4 mask_color : source_color = vec4(0.195,0.135,0.13,1.0);
@@ -16,6 +17,10 @@ void vertex() {
 
 void fragment() {
 	vec2 strands = UV * vec2(texture_scale,texture_scale * 0.64);
+	if (face_species >= 0) {
+		vec2 crown_grain = shape_position.xz * vec2(1.89,1.07) + vec2(0.33,0.52);
+		strands = mix(strands,crown_grain,smoothstep(0.17,0.32,shape_position.y));
+	}
 	float fibers_value = texture(fibers,strands).r;
 	float undercoat = texture(fibers,strands * 0.27 + vec2(0.319,0.281)).r;
 	vec3 color = fur_color.rgb;
@@ -37,6 +42,22 @@ void fragment() {
 	} else if (face_species == 1) {
 		float snout = (1.0-smoothstep(-0.37,-0.18,head.z))*(1.0-smoothstep(-0.12,0.04,head.y));
 		color = mix(color,cheek_color.rgb,snout*0.92);
+	}
+	// Blend the markings from the front reference across the sculpted face.
+	// Eyes, nostrils and the smile retain their own animated geometry.
+	if (face_species >= 0) {
+		bool raccoon = face_species == 0;
+		vec2 face_uv = raccoon ? vec2(0.519 + head.x*0.72,0.478 - head.y*0.70)
+			: vec2(0.509 + head.x*0.86,0.370 - head.y*0.99);
+		vec4 reference = texture(facial_albedo,face_uv);
+		float side = (1.0 - smoothstep(0.34,0.477,abs(head.x)));
+		float face_weight = (1.0-smoothstep(-0.20,0.08,head.z))*side*reference.a;
+		vec2 eye_center = raccoon ? vec2(0.187,0.083) : vec2(0.222,0.087);
+		float exclude_eyes = smoothstep(0.73,1.45,length((vec2(abs(head.x),head.y)-eye_center)/vec2(0.091,0.075)));
+		float nose_mask = smoothstep(0.58,1.28,length((head.xy-vec2(0.0,-0.066))/vec2(raccoon?0.105:0.174,0.060)));
+		float mouth_mask = smoothstep(0.58,1.19,length((head.xy-vec2(0.0,raccoon?-0.19:-0.22))/vec2(0.15,0.084)));
+		float projection = 0.78*face_weight*exclude_eyes*nose_mask*mouth_mask*(1.0-smoothstep(0.15,0.31,head.y));
+		color = mix(color,reference.rgb,projection);
 	}
 	float micro = (fibers_value-0.5)*0.42+(undercoat-0.5)*0.12;
 	vec3 dx = normalize(dFdx(VERTEX)+vec3(0.00001));

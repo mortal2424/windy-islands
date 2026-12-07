@@ -4,7 +4,7 @@ const FABRIC := preload("res://tailored.gdshader")
 const LINEN := preload("res://art/linen.jpg")
 const LEATHER := preload("res://art/leather.jpg")
 const GOLD := Color("#ffc65b")
-const LUGGAGE := Color("#397f86")
+const LUGGAGE := Color("#92603d")
 
 var game: Node3D
 var materials: Dictionary = {}
@@ -55,9 +55,12 @@ func scarf(parent: Node3D) -> void:
 		fold.material_override = material(GOLD if half==0 else GOLD.darkened(0.14),false)
 
 func pack(parent: Node3D) -> void:
-	cloth(parent,Vector3(0,0.492,0.369),Vector3(0.48,0.48,0.338),LUGGAGE,true)
-	cloth(parent,Vector3(0,0.60,0.476),Vector3(0.42,0.141,0.19),LUGGAGE.lightened(0.22),true)
+	cloth(parent,Vector3(0,0.465,0.340),Vector3(0.475,0.48,0.346),LUGGAGE,true)
+	cloth(parent,Vector3(0,0.590,0.475),Vector3(0.42,0.165,0.19),LUGGAGE.lightened(0.22),true)
 	cloth(parent,Vector3(0.07,0.47,0.521),Vector3(0.122,0.34,0.056),Color("#926143"),true)
 	game.oval(parent,Vector3(0.069,0.48,0.567),Vector3(0.095,0.080,0.031),GOLD)
 	for side in [-1,1]:
 		cloth(parent,Vector3(side*0.232,0.56,-0.200),Vector3(0.092,0.385,0.092),Color("#8b5d44"),true).rotation.z = side*0.31
+		var clasp: MeshInstance3D = game.block(parent,Vector3(side*0.223,0.522,-0.255),Vector3(0.075,0.075,0.027),Color("#be8e54"))
+		clasp.rotation.z = side*0.31
+		clasp.material_override.metallic = 0.44

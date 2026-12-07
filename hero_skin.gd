@@ -43,14 +43,14 @@ func smooth(part: Node3D, at: Vector3, size: Vector3, tint: Color, roughness := 
 func eye(face: Node3D, at: Vector3, wide: float, side: int) -> void:
 	var direction := float(side)
 	var eye_socket := joint(face,"EyeL" if side < 0 else "EyeR",at)
-	eye_socket.rotation.y = -direction*0.21
-	var rim := fur(eye_socket,Vector3(0,0,0.027),Vector3(wide*1.20,0.213,0.16),DARK)
-	rim.rotation.z = direction*0.11
-	smooth(eye_socket,Vector3(0,0,-0.027),Vector3(wide,0.163,0.116),Color("#c4a78a"),0.46)
-	smooth(eye_socket,Vector3(-direction*0.008,-0.002,-0.079),Vector3(wide*0.91,0.155,0.066),IRIS.lightened(0.11),0.24)
-	smooth(eye_socket,Vector3(-direction*0.010,-0.002,-0.107),Vector3(wide*0.64,0.126,0.039),Color("#20191b"),0.12)
-	smooth(eye_socket,Vector3(-0.022,0.035,-0.125),Vector3(0.039,0.036,0.019),Color("#fff0d6"),0.26)
-	smooth(eye_socket,Vector3(0.025,-0.022,-0.124),Vector3(0.014,0.013,0.015),Color("#c4ad91"),0.34)
+	eye_socket.rotation.y = -direction*(0.31 if species==1 else 0.17)
+	eye_socket.rotation.z = direction*0.10
+	fur(eye_socket,Vector3(0,0,0.026),Vector3(wide*1.14,0.159,0.091),DARK if species==0 else Color("#5e3e32"))
+	smooth(eye_socket,Vector3(0,-0.003,-0.015),Vector3(wide,0.137,0.084),Color("#d0b494"),0.44)
+	smooth(eye_socket,Vector3(-direction*0.005,-0.003,-0.051),Vector3(wide*0.80,0.126,0.051),IRIS.lightened(0.19),0.26)
+	smooth(eye_socket,Vector3(-direction*0.007,-0.003,-0.074),Vector3(wide*0.59,0.108,0.036),Color("#241a1c"),0.13)
+	smooth(eye_socket,Vector3(-0.022,0.03,-0.094),Vector3(0.032,0.026,0.011),Color("#fff1dc"),0.25)
+	smooth(eye_socket,Vector3(0.019,-0.021,-0.090),Vector3(0.013,0.011,0.009),Color("#bea180"),0.33)
 
 func sculpt_face(face: Node3D, tint: Color, muzzle: Color) -> void:
 	var geometry := FACE_MESH.build(species)
@@ -60,6 +60,7 @@ func sculpt_face(face: Node3D, tint: Color, muzzle: Color) -> void:
 	shader_material.set_shader_parameter("fibers",fibers)
 	shader_material.set_shader_parameter("fur_color",tint)
 	shader_material.set_shader_parameter("face_species",species)
+	shader_material.set_shader_parameter("facial_albedo",preload("res://art/face-raccoon.webp") if species==0 else preload("res://art/face-capybara.webp"))
 	shader_material.set_shader_parameter("cheek_color",muzzle)
 	shader_material.set_shader_parameter("mask_color",DARK)
 	shader_material.set_shader_parameter("texture_scale",2.1)
@@ -81,16 +82,16 @@ func fur_outline(source: ArrayMesh) -> ArrayMesh:
 	for index in range(0,points.size(),2):
 		var point := points[index]
 		var normal := normals[index]
-		if (absf(normal.x)<0.46 and point.y<0.23) or (point.z < -0.34) or point.y < -0.15:
+		if (absf(normal.x)<0.46 and point.y<0.23) or (point.z < -0.34) or point.y < -0.15 or (species==1 and point.y>0.20):
 			continue
 		var sweep := Vector3(0.96*signf(point.x),-0.38,0.38)
 		if point.y > 0.24:
 			sweep = Vector3(0.37,0.77,0.26)
 		var wedge := normal.cross(sweep).normalized()
-		var length := rng.randf_range(0.019,0.047)*(1.0 if species==0 else 0.72)
+		var length := rng.randf_range(0.020,0.042)*(1.0 if species==0 else 0.53)
 		var base := point-normal*0.003
 		var tip := base+normal*length*0.54+sweep.normalized()*length*0.76
-		for vertex in [base+wedge*0.008,base-wedge*0.008,tip]:
+		for vertex in [base+wedge*0.006,base-wedge*0.006,tip]:
 			tool.set_normal(normal)
 			tool.set_uv(uvs[index])
 			tool.add_vertex(vertex)
@@ -99,8 +100,8 @@ func fur_outline(source: ArrayMesh) -> ArrayMesh:
 func mouth(face: Node3D) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half_width := 0.165 if species==0 else 0.188
-	var center := -0.176 if species==0 else -0.205
+	var half_width := 0.163 if species==0 else 0.174
+	var center := -0.154 if species==0 else -0.197
 	for index in range(20):
 		var a := -1.0+index*0.1
 		var b := a+0.1
@@ -108,13 +109,15 @@ func mouth(face: Node3D) -> void:
 			var u: Vector2 = mark
 			var curve := sqrt(maxf(0.0,1.0-u.x*u.x))
 			var top := center+0.043*u.x*u.x
-			var edge := FACE_MESH.front(u.x*half_width,top-u.y*curve*(0.075 if species==0 else 0.047),species)
+			var edge := FACE_MESH.front(u.x*half_width,top-u.y*curve*(0.090 if species==0 else 0.052),species)
 			tool.set_normal(Vector3.FORWARD)
 			tool.add_vertex(edge+Vector3.FORWARD*0.005)
 	var smile: MeshInstance3D = game.mesh(face,tool.commit(),Vector3.ZERO,Color("#342122"))
 	smile.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var tongue := FACE_MESH.front(0.005,center-(0.057 if species==0 else 0.034),species)
-	smooth(face,tongue+Vector3.FORWARD*0.009,Vector3(0.082,0.023,0.020),Color("#bb776c"),0.70)
+	smooth(face,tongue+Vector3.FORWARD*0.009,Vector3(0.086,0.025,0.020),Color("#bd766a"),0.70)
+	var upper := FACE_MESH.front(0.0,center-0.016,species)
+	smooth(face,upper+Vector3.FORWARD*0.006,Vector3(0.099,0.026,0.022),Color("#e9d3ac"),0.56)
 
 func striped_tail(tail: Node3D, gray: Color) -> void:
 	var outil := SurfaceTool.new()
@@ -159,42 +162,42 @@ func paws(model: Node3D, body: Color, paw: Color, distance: float) -> void:
 			fur(leg,Vector3(digit*0.071,-0.228,-0.243),Vector3(0.082,0.089,0.093),paw.lightened(0.12))
 
 func raccoon(model: Node3D) -> void:
-	var gray := Color("#8a7d73")
-	fur(model,Vector3(0,0.51,0.04),Vector3(0.68,0.79,0.63),gray)
-	fur(model,Vector3(0,0.46,-0.231),Vector3(0.50,0.65,0.22),CREAM)
-	paws(model,gray,DARK,0.35)
-	var face := joint(model,"Face",Vector3(0,0.92,-0.032))
+	var gray := Color("#827773")
+	fur(model,Vector3(0,0.50,0.053),Vector3(0.60,0.80,0.57),gray)
+	fur(model,Vector3(0,0.465,-0.219),Vector3(0.407,0.57,0.193),CREAM)
+	paws(model,gray,DARK,0.325)
+	var face := joint(model,"Face",Vector3(0,0.945,-0.041))
 	sculpt_face(face,gray,CREAM)
 	for side in [-1,1]:
-		var ear := fur(face,Vector3(side*0.334,0.291,0.019),Vector3(0.225,0.295,0.190),gray.lightened(0.11))
+		var ear := fur(face,Vector3(side*0.327,0.276,0.015),Vector3(0.212,0.29,0.195),gray.lightened(0.11))
 		ear.rotation.z = -side*0.35
-		fur(face,Vector3(side*0.347,0.317,-0.058),Vector3(0.142,0.192,0.064),Color("#a38978")).rotation.z = -side*0.35
+		fur(face,Vector3(side*0.344,0.299,-0.064),Vector3(0.139,0.186,0.062),Color("#a38978")).rotation.z = -side*0.35
 		for tuft_index in range(3):
 			var tuft := fur(face,Vector3(side*(0.36+tuft_index*0.030),-0.071-tuft_index*0.057,-0.112),Vector3(0.287,0.095,0.19),CREAM.darkened(tuft_index*0.06))
 			tuft.rotation.z = -side*(0.14+tuft_index*0.31)
-		eye(face,Vector3(side*0.194,0.073,-0.303),0.155,side)
+		eye(face,Vector3(side*0.187,0.083,-0.29),0.145,side)
 	mouth(face)
-	nose(face,Vector3(0,-0.072,-0.493),0.190)
+	nose(face,Vector3(0,-0.067,-0.484),0.171)
 	var tail := joint(model,"Tail",Vector3(0,0.35,0.24))
 	striped_tail(tail,gray)
 
 func capybara(model: Node3D) -> void:
 	species = 1
 	fibers = load("res://art/fur-capybara.jpg")
-	var coat := Color("#b38158")
-	var snout := Color("#d3a674")
+	var coat := Color("#b18363")
+	var snout := Color("#c29a75")
 	var paw := Color("#635044")
 	fur(model,Vector3(0,0.46,0.115),Vector3(0.76,0.77,0.76),coat)
 	fur(model,Vector3(0,0.49,-0.19),Vector3(0.51,0.57,0.21),snout)
 	paws(model,coat,paw,0.365)
-	var face := joint(model,"Face",Vector3(0,0.93,-0.13))
+	var face := joint(model,"Face",Vector3(0,0.91,-0.116))
 	sculpt_face(face,coat,snout)
 	for side in [-1,1]:
-		fur(face,Vector3(side*0.272,0.317,0.093),Vector3(0.199,0.212,0.156),coat.darkened(0.34)).rotation.z = -side*0.19
-		fur(face,Vector3(side*0.275,0.327,0.024),Vector3(0.115,0.13,0.063),Color("#ac8466"))
-		eye(face,Vector3(side*0.236,0.081,-0.246),0.131,side)
+		fur(face,Vector3(side*0.272,0.302,0.093),Vector3(0.171,0.193,0.151),coat.darkened(0.34)).rotation.z = -side*0.19
+		fur(face,Vector3(side*0.275,0.311,0.024),Vector3(0.103,0.11,0.063),Color("#ac8466"))
+		eye(face,Vector3(side*0.221,0.085,-0.248),0.105,side)
 		# Capybaras have a wide, softly squared muzzle with two dark nostrils.
-		smooth(face,Vector3(side*0.104,-0.083,-0.639),Vector3(0.092,0.054,0.051),NOSE,0.51).rotation.z = side*0.24
+		smooth(face,Vector3(side*0.102,-0.064,-0.56),Vector3(0.076,0.050,0.045),NOSE,0.51).rotation.z = side*0.24
 	mouth(face)
 
 static func animate(model: Node3D, time: float, pace: float, flying: bool) -> void:
