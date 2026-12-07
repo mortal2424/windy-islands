@@ -19,6 +19,7 @@ var feathers: Array[Node3D] = []
 const WARDROBE_SCRIPT := preload("res://wardrobe.gd")
 const SAVE_PATH := "user://wardrobe.cfg"
 const SETTINGS_PATH := "user://settings.cfg"
+const WARDROBE_DETAIL := preload("res://wardrobe_detail.gd")
 const HERO_SKIN := preload("res://hero_skin.gd")
 const PORTRAITS := ["res://art/portrait-raccoon.jpg","res://art/portrait-capybara.jpg"]
 const FOLLOW_SPACING := 3.65
@@ -43,6 +44,7 @@ var bells: Array[Node3D] = []
 var bell_count := 0
 
 var wardrobe: PanelContainer
+var clothing_finish: RefCounted
 var wardrobe_open := false
 var appearance := ConfigFile.new()
 var raccoon_model := Node3D.new()
@@ -76,6 +78,7 @@ var update_url := ""
 func _ready() -> void:
 	build_world()
 	build_hero()
+	clothing_finish = WARDROBE_DETAIL.new(self)
 	build_hud()
 	add_child(camera)
 	camera.fov = 61
@@ -143,16 +146,18 @@ func build_world() -> void:
 	env.sky = Sky.new()
 	var sky := ShaderMaterial.new()
 	sky.shader = preload("res://sky.gdshader")
+	sky.set_shader_parameter("cloud_panorama",preload("res://art/cloud-panorama.jpg"))
 	env.sky.sky_material = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#c6d6ec")
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.48
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = 0.96
 	env.fog_enabled = true
+	env.fog_sky_affect = 0.0
 	env.fog_light_color = Color("#94b8d3")
 	env.fog_density = 0.035
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -161,7 +166,7 @@ func build_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-46, -32, 0)
 	sun.light_color = Color("#ffe8c5")
-	sun.light_energy = 0.78
+	sun.light_energy = 0.72
 	sun.shadow_blur = 2.15
 	sun.directional_shadow_max_distance = 68.0
 	sun.shadow_enabled = true
@@ -307,37 +312,35 @@ func dress_model(target: Node3D, outfit: int, which_hero: int) -> void:
 		item.queue_free()
 	match outfit:
 		0:
-			oval(target, Vector3(0,0.69,0), Vector3(0.76,0.22,0.69), GOLD)
-			var scarf := oval(target, Vector3(0.29,0.66,0.28), Vector3(0.23,0.13,0.72), GOLD)
-			scarf.name = "Scarf"
-			oval(target,Vector3(0.255,0.71,-0.143),Vector3(0.23,0.21,0.20),GOLD.lightened(0.12))
-			for stripe_index in range(3):
-				var stripe := oval(scarf,Vector3(0.02,0.14,0.28+stripe_index*0.07),Vector3(0.74,0.44,0.067),Color("#c9883e"))
-				stripe.rotation.y = 0.12
-			oval(target, Vector3(0,0.49,0.37), Vector3(0.4,0.46,0.31), TEAL)
-			oval(target,Vector3(0,1.22,-0.05),Vector3(0.72,0.09,0.64),Color("#60423a"))
+			clothing_finish.scarf(target)
+			clothing_finish.pack(target)
+			clothing_finish.cloth(target,Vector3(0,1.22,-0.05),Vector3(0.73,0.087,0.66),Color("#6d4e40"),true)
 			for side in [-1,1]:
-				oval(target,Vector3(side*0.156,1.24,-0.221),Vector3(0.28,0.22,0.19),Color("#ad724a"))
-				oval(target,Vector3(side*0.156,1.24,-0.284),Vector3(0.20,0.151,0.077),Color("#6db2c0"))
-				oval(target,Vector3(side*0.156-0.035,1.267,-0.317),Vector3(0.056,0.025,0.018),Color("#d6ebd9"))
+				var rim := oval(target,Vector3(side*0.157,1.239,-0.227),Vector3(0.286,0.220,0.179),Color("#b17a4c"))
+				rim.material_override.roughness = 0.58
+				rim.material_override.metallic = 0.46
+				var lens := oval(target,Vector3(side*0.157,1.24,-0.293),Vector3(0.204,0.156,0.063),Color("#526f83"))
+				lens.material_override.roughness = 0.22
+				lens.material_override.metallic = 0.19
+				oval(target,Vector3(side*0.157-0.041,1.27,-0.321),Vector3(0.077,0.025,0.016),Color("#b7d5d3"))
 		1:
 			var yellow := Color("#df9e32")
-			oval(target,Vector3(0,0.47,0.059),Vector3(0.85,0.67,0.84),yellow)
-			oval(target,Vector3(0,0.699,0.27),Vector3(0.74,0.342,0.49),yellow.darkened(0.10))
-			oval(target,Vector3(0,0.743,0.297),Vector3(0.52,0.186,0.32),yellow.lightened(0.17))
+			clothing_finish.cloth(target,Vector3(0,0.47,0.059),Vector3(0.85,0.67,0.84),yellow)
+			clothing_finish.cloth(target,Vector3(0,0.699,0.27),Vector3(0.74,0.342,0.49),yellow.darkened(0.10))
+			clothing_finish.cloth(target,Vector3(0,0.743,0.297),Vector3(0.52,0.186,0.32),yellow.lightened(0.17))
 			if which_hero == 0:
 				cylinder(target,Vector3(0,1.245,-0.08),0.48,0.5,0.056,GOLD)
 				oval(target,Vector3(0,1.29,-0.08),Vector3(0.67,0.29,0.62),GOLD)
 			for side in [-1,1]:
 				oval(target,Vector3(side*0.2,0.13,-0.04),Vector3(0.3,0.24,0.42),Color("#9b5f3d"))
-				var lapel := oval(target,Vector3(side*0.167,0.651,-0.266),Vector3(0.235,0.32,0.15),yellow.lightened(0.25))
+				var lapel: MeshInstance3D = clothing_finish.cloth(target,Vector3(side*0.167,0.651,-0.266),Vector3(0.235,0.32,0.15),yellow.lightened(0.25))
 				lapel.rotation.z = side*0.31
 			for index in range(3):
 				oval(target,Vector3(0,0.39+index*0.092,-0.367),Vector3(0.155,0.041,0.065),Color("#965833"))
 				oval(target,Vector3(0.055,0.39+index*0.092,-0.406),Vector3(0.047,0.05,0.028),Color("#ffcb64"))
 		2:
-			oval(target, Vector3(0,0.48,0.08), Vector3(0.89,0.69,0.82), Color("#a58bc6"))
-			oval(target, Vector3(0,0.72,0), Vector3(0.82,0.18,0.75), Color("#e9dbb9"))
+			clothing_finish.cloth(target, Vector3(0,0.48,0.08), Vector3(0.89,0.69,0.82), Color("#a58bc6"))
+			clothing_finish.cloth(target, Vector3(0,0.72,0), Vector3(0.82,0.18,0.75), Color("#e9dbb9"))
 			oval(target, Vector3(0,0.48,0.44), Vector3(0.56,0.5,0.36), Color("#eadccb"))
 			var antenna := cylinder(target, Vector3(0.23,1.29,0.04), 0.032, 0.039, 0.37, Color("#e5dbd2"))
 			antenna.rotation.z = -0.22

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const VEGETATION := preload("res://vegetation.gd")
 const TERRAIN := preload("res://terrain.gdshader")
 const STONE := Color("#b89a86")
 const CREAM := Color("#f2d8ab")
@@ -14,14 +15,24 @@ var grass: ShaderMaterial
 var stone: ShaderMaterial
 var paving: ShaderMaterial
 var tiles: ShaderMaterial
+var timber: ShaderMaterial
+var bark: ShaderMaterial
+var plaster: Dictionary = {}
+var vegetation: RefCounted
 
 func _init(game: Node3D) -> void:
 	level = game
 	rng.seed = 8219
 	grass = surface("grass", Color("#849866"), 0.32)
-	stone = surface("cliff", Color("#f1e2d6"), 0.33)
-	paving = surface("paving", Color("#c3b29a"), 0.56)
-	tiles = surface("tiles", Color("#be9d93"), 0.64)
+	stone = surface("cliff", Color("#e4ddd7"), 0.33)
+	stone.set_shader_parameter("saturation",0.70)
+	paving = surface("paving", Color("#c4bbb0"), 0.56)
+	paving.set_shader_parameter("saturation",0.57)
+	tiles = surface("tiles", Color("#bd9f92"), 0.59)
+	tiles.set_shader_parameter("saturation",0.78)
+	timber = surface("oak",Color("#ad8e75"),0.67)
+	bark = surface("oak",Color("#705e45"),1.25)
+	vegetation = VEGETATION.new(game)
 
 func surface(texture_name: String, tint: Color, scale: float) -> ShaderMaterial:
 	var value := ShaderMaterial.new()
@@ -31,9 +42,14 @@ func surface(texture_name: String, tint: Color, scale: float) -> ShaderMaterial:
 	value.set_shader_parameter("frequency", scale)
 	return value
 
+func wall_finish(tint: Color) -> ShaderMaterial:
+	if not plaster.has(tint):
+		plaster[tint] = surface("plaster",tint,0.51)
+	return plaster[tint]
+
 func land(center: Vector3, width: float, depth: float, seed_index: int) -> void:
 	var points := PackedVector2Array()
-	var sides := 22
+	var sides := 32
 	for index in range(sides):
 		var angle := TAU * float(index) / sides
 		var ripple := 1.0 + 0.06 * sin(angle * 4 + seed_index) + 0.04 * cos(angle * 7 + seed_index)
@@ -51,11 +67,11 @@ func land(center: Vector3, width: float, depth: float, seed_index: int) -> void:
 		var lower_b := b * 0.83 + Vector3.DOWN * (3.5 + 0.65*sin(next*1.7))
 		var tip_a := a * 0.29 + Vector3.DOWN * (8.3 + sin(index*1.3))
 		var tip_b := b * 0.29 + Vector3.DOWN * (8.3 + sin(next*1.3))
-		var normal := (a+b).normalized()
-		triangle(edges,a,lower_a,b,normal)
-		triangle(edges,b,lower_a,lower_b,normal)
-		triangle(edges,lower_a,tip_a,lower_b,normal)
-		triangle(edges,lower_b,tip_a,tip_b,normal)
+		var outline := (a+b).normalized()
+		cliff_face(edges,a,lower_a,b,outline)
+		cliff_face(edges,b,lower_a,lower_b,outline)
+		cliff_face(edges,lower_a,tip_a,lower_b,outline)
+		cliff_face(edges,lower_b,tip_a,tip_b,outline)
 	var floor_mesh: MeshInstance3D = level.mesh(level, surface_mesh.commit(), center, Color.WHITE)
 	floor_mesh.material_override = grass
 	floor_mesh.create_trimesh_collision()
@@ -69,6 +85,13 @@ func triangle(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Vec
 		tool.set_normal(normal)
 		tool.add_vertex(point)
 
+func cliff_face(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, outward: Vector3) -> void:
+	var normal := (c-a).cross(b-a).normalized()
+	if normal.dot(outward) < 0.0:
+		triangle(tool,a,c,b,-normal)
+	else:
+		triangle(tool,a,b,c,normal)
+
 func path(start: Vector3, end: Vector3, width: float) -> void:
 	var walkway: MeshInstance3D = level.block(level, (start+end)*0.5+Vector3.UP*0.025, Vector3(width,0.035,start.distance_to(end)+0.3), CREAM)
 	walkway.rotation.y = atan2(end.x-start.x,end.z-start.z)
@@ -79,11 +102,16 @@ func home(at: Vector3, wall: Color, turn := 0.0, height := 2.5) -> void:
 	level.add_child(house)
 	house.position = at
 	house.rotation.y = turn
-	level.block(house,Vector3(0,height/2,0),Vector3(3.1,height,2.8),wall,true)
+	var finish := wall_finish(wall)
+	level.block(house,Vector3(0,height/2,0),Vector3(3.1,height,2.8),wall,true).material_override = finish
 	for side in [-1,1]:
 		var roof: MeshInstance3D = level.block(house,Vector3(side*0.79,height+0.44,0),Vector3(1.85,0.18,3.34),Color.WHITE,true)
 		roof.rotation.z = -side*0.52
 		roof.material_override = tiles
+		for index in range(8):
+			var eave: MeshInstance3D = level.cylinder(house,Vector3(side*1.60,height+0.018,-1.41+index*0.39),0.093,0.112,0.32,Color("#ad6346"),9)
+			eave.rotation.z = side*PI/2.0
+			eave.material_override = tiles
 		level.block(house,Vector3(side*1.49,0.35,1.44),Vector3(0.13,0.7,0.19),WOOD)
 		level.block(house,Vector3(side*0.96,1.59,1.42),Vector3(0.55,0.67,0.11),WOOD)
 		level.block(house,Vector3(side*0.96,1.6,1.492),Vector3(0.38,0.51,0.06),Color("#74acb4"))
@@ -91,6 +119,13 @@ func home(at: Vector3, wall: Color, turn := 0.0, height := 2.5) -> void:
 		level.block(house,Vector3(side*0.96,1.24,1.57),Vector3(0.72,0.18,0.3),Color("#986c49"))
 		for index in range(4):
 			level.oval(house,Vector3(side*0.96+index*0.15-0.22,1.38,1.64),Vector3(0.19,0.22,0.18),FLOWERS[index])
+	var beam: MeshInstance3D = level.block(house,Vector3(0,height*0.32,1.431),Vector3(3.14,0.102,0.16),WOOD)
+	beam.material_override = timber
+	for side in [-1,1]:
+		var shutter: MeshInstance3D = level.block(house,Vector3(side*1.285,1.60,1.51),Vector3(0.20,0.68,0.105),TEAL.lightened(0.08))
+		shutter.rotation.y = side*0.34
+		for strip in range(4):
+			level.block(house,Vector3(side*1.285,1.39+strip*0.12,1.567),Vector3(0.17,0.029,0.028),TEAL.darkened(0.13))
 	level.block(house,Vector3(0,0.58,1.43),Vector3(0.67,1.17,0.13),TEAL)
 	level.oval(house,Vector3(0.22,0.58,1.53),Vector3.ONE*0.13,GOLD)
 	level.block(house,Vector3(0,0.07,1.62),Vector3(1.08,0.14,0.39),STONE,true)
@@ -101,23 +136,18 @@ func home(at: Vector3, wall: Color, turn := 0.0, height := 2.5) -> void:
 	gable.begin(Mesh.PRIMITIVE_TRIANGLES)
 	triangle(gable,Vector3(-1.57,height,1.4),Vector3(0,height+0.89,1.4),Vector3(1.57,height,1.4),Vector3.BACK)
 	triangle(gable,Vector3(1.57,height,-1.4),Vector3(0,height+0.89,-1.4),Vector3(-1.57,height,-1.4),Vector3.FORWARD)
-	level.block(house,Vector3(0,height+0.57,0),Vector3(0.76,0.64,2.78),wall)
+	level.block(house,Vector3(0,height+0.57,0),Vector3(0.76,0.64,2.78),wall).material_override = finish
 	for side in [-1,1]:
 		level.block(house,Vector3(side*1.51,0.19,0),Vector3(0.21,0.38,2.82),STONE).material_override = stone
 		for height_index in range(5):
 			level.block(house,Vector3(side*1.47,0.67+height_index*0.33,1.43),Vector3(0.23 if height_index%2 == 0 else 0.34,0.17,0.11),wall.darkened(0.13))
-	level.mesh(house,gable.commit(),Vector3.ZERO,wall)
+	level.mesh(house,gable.commit(),Vector3.ZERO,wall).material_override = finish
 
 func tree(at: Vector3, pink := false) -> void:
-	var trunk: MeshInstance3D = level.cylinder(level,at+Vector3.UP*1.04,0.14,0.32,2.1,WOOD,8)
-	trunk.rotation.z = 0.16
-	for index in range(6):
-		var offset := Vector3(rng.randf_range(-0.77,0.77),rng.randf_range(1.95,2.91),rng.randf_range(-0.74,0.74))
-		var color := Color("#5c945f") if not pink else Color("#cc889e")
-		color = color.lightened(rng.randf_range(0.0,0.19))
-		level.oval(level,at+offset,Vector3(1.61,1.04,1.5),color)
+	vegetation.tree(at,pink,bark)
 
 func blooms(at: Vector3, palette: int) -> void:
+	vegetation.grass(at,0.77,7)
 	for index in range(5):
 		var pos := at+Vector3(rng.randf_range(-0.47,0.47),rng.randf_range(0.2,0.43),rng.randf_range(-0.47,0.47))
 		var stalk: MeshInstance3D = level.cylinder(level,pos*Vector3(1,0.5,1),0.022,0.027,pos.y,Color("#658c4b"),5)
@@ -138,7 +168,7 @@ func bridge() -> void:
 	for index in range(11):
 		var z := -14.6-index*0.6
 		var floor_y := -0.09 + 0.09*cos(index*TAU/10.0)
-		level.block(level,Vector3(0,floor_y,z),Vector3(3.05,0.24,0.62),WOOD.lightened(0.09*(index%3)))
+		level.block(level,Vector3(0,floor_y,z),Vector3(3.05,0.24,0.62),WOOD).material_override = timber
 		for side in [-1,1]:
 			if index%2 == 0:
 				level.block(level,Vector3(side*1.49,floor_y+0.44,z),Vector3(0.12,0.9,0.12),WOOD)
@@ -147,6 +177,7 @@ func bridge() -> void:
 
 func windmill(at: Vector3) -> Node3D:
 	var tower: MeshInstance3D = level.cylinder(level,at+Vector3.UP*2,1.08,1.45,4,CREAM,15)
+	tower.material_override = wall_finish(CREAM)
 	tower.create_trimesh_collision()
 	var roof: MeshInstance3D = level.cylinder(level,at+Vector3.UP*4.45,0.13,1.36,1.23,Color.WHITE,15)
 	roof.material_override = tiles
@@ -244,6 +275,17 @@ func plant_scene() -> Node3D:
 			level.cylinder(level,lamp+Vector3.UP*1.72,0.02,0.22,0.17,TEAL,6)
 	square_details()
 	expand_districts()
+	for i in range(23):
+		var z := -13.0+float(i)*1.12
+		for x in [-2.10,2.10]:
+			if absf(z-3.0)>4.4:
+				vegetation.grass(Vector3(x+sin(i)*0.36,0,z),0.56,5)
+	for origin in [Vector3(-34,0,3),Vector3(35,0,3),Vector3(0,0,33)]:
+		for i in range(32):
+			var at := Vector3(rng.randf_range(-9.0,9.0),0,rng.randf_range(-7.0,7.0))
+			if absf(at.z)>2.1 and absf(at.x)>1.7 and Vector2(at.x/10.0,at.z/8.0).length()<0.99:
+				vegetation.grass(origin+at,0.63,6)
+	vegetation.finish()
 	signpost(Vector3(-2.3,0,7.3),"Площадь")
 	signpost(Vector3(-9.2,0,1.4),"Вишнёвый сад")
 	signpost(Vector3(10.8,0,1.1),"Мельница")
@@ -268,6 +310,7 @@ func route_bridge(start: Vector3, end: Vector3) -> void:
 		var at := start.lerp(end,(index+0.5)/count)
 		var timber: MeshInstance3D = level.block(level,at-Vector3.UP*0.11,Vector3(3.2,0.22,span/count-0.027),WOOD.lightened(0.08+0.035*(index%4)))
 		timber.rotation.y = deck.rotation.y
+		timber.material_override = self.timber
 		for bank in [-1,1]:
 			var post: Vector3 = at+side*(bank*1.49)
 			if index%2 == 0:

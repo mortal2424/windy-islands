@@ -2,7 +2,7 @@
 
 Приключенческий 3D-платформер для Android. Енот и капибара вместе исследуют Деревню ветров. Можно пройти через главную площадь и вишнёвый сад, взлететь от мельницы на планере или свернуть к водопаду. Три новых моста ведут на Пёстрый рынок, Смотровой холм и Яблоневые террасы. Соберите шесть перьев для маяка, а во время прогулки ищите компас и шесть золотых колокольчиков.
 
-**[Скачать APK v0.5.0 для Android 7.0 и новее](https://github.com/mortal2424/windy-islands/raw/refs/heads/apk-v0.5.0/windy-islands.apk)**
+**[Скачать APK v0.6.0 для Android 7.0 и новее](https://github.com/mortal2424/windy-islands/raw/refs/heads/apk-v0.6.0/windy-islands.apk)**
 
 Откройте скачанный APK на телефоне. Приложение можно установить поверх предыдущей сборки.
 
@@ -10,17 +10,17 @@
 
 | Главное меню | Водопад |
 | --- | --- |
-| ![Главное меню Ветролёта](docs/screenshots/v0.5.0/menu.jpg) | ![Герои у водопада с анимированной водой](docs/screenshots/v0.5.0/waterfall.jpg) |
+| ![Главное меню Ветролёта](docs/screenshots/v0.6.0/menu.jpg) | ![Герои у водопада с анимированной водой](docs/screenshots/v0.6.0/waterfall.jpg) |
 
 | Енот | Капибара |
 | --- | --- |
-| ![Енот в гардеробе и портреты](docs/screenshots/v0.5.0/enot.jpg) | ![Капибара в гардеробе и портреты](docs/screenshots/v0.5.0/kapibara.jpg) |
+| ![Енот в гардеробе и портреты](docs/screenshots/v0.6.0/enot.jpg) | ![Капибара в гардеробе и портреты](docs/screenshots/v0.6.0/kapibara.jpg) |
 
 | Пёстрый рынок | Яблоневые террасы | Смотровой холм |
 | --- | --- | --- |
-| ![Мост к рынку](docs/screenshots/v0.4.0/market.jpg) | ![Сады на террасах](docs/screenshots/v0.4.0/terraces.jpg) | ![Подъём на холм](docs/screenshots/v0.4.0/lookout.jpg) |
+| ![Мост к рынку](docs/screenshots/v0.6.0/market.jpg) | ![Сады на террасах](docs/screenshots/v0.6.0/terraces.jpg) | ![Подъём на холм](docs/screenshots/v0.6.0/lookout.jpg) |
 
-[Иконка приложения](art/app-icon.png) · [Ранний концепт оформления](docs/screenshots/concept.jpg)
+[Главная улица](docs/screenshots/v0.6.0/village.jpg) · [Иконка приложения](art/app-icon.png) · [Ранний концепт оформления](docs/screenshots/concept.jpg)
 
 ## Герои и управление
 
@@ -39,7 +39,7 @@
 
 ## Ориентиры для дизайна
 
-Свободные маршруты и скрытые предметы в [Super Bear Adventure](https://superbearadventure.com/) и просторные площадки с локальными секретами в [New Super Lucky’s Tale](https://playfulstudios.com/new-super-luckys-tale/) послужили ориентирами для расширения деревни.
+Свободные маршруты и скрытые предметы в [Super Bear Adventure](https://superbearadventure.com/) и просторные площадки с локальными секретами в [New Super Lucky’s Tale](https://playfulstudios.com/new-super-luckys-tale/) послужили ориентирами для расширения деревни. Для графики ориентировались на сочетание живой растительности и естественного освещения в [Kena: Bridge of Spirits](https://www.unrealengine.com/developer-interviews/the-magic-of-creating-kena-bridge-of-spirits?lang=en-US) и на внимание к шерсти и мимике в [Ratchet & Clank: Rift Apart](https://blog.playstation.com/2021/09/02/deconstructing-the-impeccable-animation-of-ratchet-clank-rift-apart/).
 
 ## Сборка Android
 
@@ -47,7 +47,7 @@
 
 ## Публикация обновлений
 
-APK v0.5.0 для первой установки доступен по ссылке выше. Для доставки следующих версий из игры нужен опубликованный GitHub Release с вложениями.
+APK v0.6.0 для первой установки доступен по ссылке выше. Для доставки следующих версий из игры нужен опубликованный GitHub Release с вложениями.
 
 Проверка выполняется при старте или по кнопке «Обновления». Версия берётся из `latest.json`, который прикладывается к последнему стабильному GitHub Release вместе с `windy-islands.apk`. При более новом номере сборки кнопка открывает загрузку APK в браузере. Установку подтверждает пользователь в Android.
 

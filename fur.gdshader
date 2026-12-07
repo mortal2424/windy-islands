@@ -5,6 +5,7 @@ uniform vec4 fur_color : source_color;
 uniform sampler2D fibers : source_color, filter_linear_mipmap, repeat_enable;
 uniform float texture_scale = 2.0;
 uniform int face_species = -1;
+uniform bool striped_tail = false;
 uniform vec4 cheek_color : source_color = vec4(0.94,0.77,0.53,1.0);
 uniform vec4 mask_color : source_color = vec4(0.195,0.135,0.13,1.0);
 varying vec3 shape_position;
@@ -19,6 +20,10 @@ void fragment() {
 	float undercoat = texture(fibers,strands * 0.27 + vec2(0.319,0.281)).r;
 	vec3 color = fur_color.rgb;
 	vec3 head = shape_position;
+	if (striped_tail) {
+		float bands = smoothstep(-0.20,0.20,sin(shape_position.z*28.8-0.53+shape_position.x*2.0));
+		color = mix(color,mask_color.rgb,bands*0.91);
+	}
 	if (face_species == 0) {
 		float front = 1.0-smoothstep(-0.20,0.075,head.z);
 		float cheek = 1.0-smoothstep(0.76,1.04,length((vec2(abs(head.x),head.y)-vec2(0.235,-0.11))/vec2(0.235,0.152)));
@@ -33,7 +38,11 @@ void fragment() {
 		float snout = (1.0-smoothstep(-0.37,-0.18,head.z))*(1.0-smoothstep(-0.12,0.04,head.y));
 		color = mix(color,cheek_color.rgb,snout*0.92);
 	}
-	ALBEDO = color * (0.79 + fibers_value*0.35 + undercoat*0.17);
+	float micro = (fibers_value-0.5)*0.42+(undercoat-0.5)*0.12;
+	vec3 dx = normalize(dFdx(VERTEX)+vec3(0.00001));
+	vec3 dy = normalize(dFdy(VERTEX)+vec3(0.00001));
+	NORMAL = normalize(NORMAL-dx*clamp(dFdx(micro),-0.13,0.13)*0.51-dy*clamp(dFdy(micro),-0.13,0.13)*0.39);
+	ALBEDO = color * (0.82 + fibers_value*0.33 + undercoat*0.15);
 	ROUGHNESS = 0.94;
 	SPECULAR = 0.19;
 	AO = 0.92 + fibers_value*0.08;

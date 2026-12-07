@@ -4,6 +4,7 @@ render_mode diffuse_burley;
 uniform sampler2D ground_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float frequency = 0.55;
+uniform float saturation = 1.0;
 varying vec3 world_position;
 varying vec3 world_normal;
 
@@ -26,7 +27,7 @@ void fragment() {
 	tangent -= regular*dot(regular,tangent);
 	bitangent -= regular*dot(regular,bitangent);
 	NORMAL = normalize(regular-clamp(dFdx(relief),-0.17,0.17)*tangent*0.42-clamp(dFdy(relief),-0.17,0.17)*bitangent*0.42);
-	ALBEDO = colored*tint.rgb;
+	ALBEDO = mix(vec3(relief),colored,saturation)*tint.rgb;
 	AO = 0.81+0.19*smoothstep(0.06,0.69,relief);
 	ROUGHNESS = mix(0.98,0.78,relief);
 }

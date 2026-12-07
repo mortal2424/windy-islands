@@ -71,3 +71,20 @@ static func gradient(p: Vector3, species: int) -> Vector3:
 		head_shape(p+dy,species)-head_shape(p-dy,species),
 		head_shape(p+dz,species)-head_shape(p-dz,species)
 	).normalized()
+
+static func front(x: float, y: float, species: int) -> Vector3:
+	var position := Vector3(x,y,-0.83)
+	for step in range(1,56):
+		var probe := -0.83+step*0.021
+		if head_shape(Vector3(x,y,probe),species) < 0.0:
+			var low := probe-0.021
+			var high := probe
+			for pass_index in range(9):
+				var middle := (low+high)*0.5
+				if head_shape(Vector3(x,y,middle),species) < 0.0:
+					high = middle
+				else:
+					low = middle
+			position.z = low
+			return position
+	return position
