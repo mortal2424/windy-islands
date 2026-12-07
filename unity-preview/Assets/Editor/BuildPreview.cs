@@ -26,7 +26,7 @@ namespace WindyIslands.Preview
             public string sky;
             public float[] raccoon, capybara, spawn;
             public ColliderData[] colliders;
-            public TargetData[] targets, joints;
+            public TargetData[] targets;
             public SignData[] signs;
             public MeshData[] meshes;
             public MaterialData[] materials;
@@ -48,7 +48,7 @@ namespace WindyIslands.Preview
         }
         [Serializable] sealed class ObjectData
         {
-            public string label, joint;
+            public string label;
             public int group, mesh;
             public int[] materials;
             public float[] position, rotation, scale;
@@ -89,18 +89,6 @@ namespace WindyIslands.Preview
                 }
             }
 
-            var joints = new Dictionary<(int, string), Transform>();
-            if (adventure)
-            {
-                foreach (var target in document.joints)
-                {
-                    var joint = new GameObject(target.label).transform;
-                    joint.SetParent(groups[target.group], false);
-                    joint.position = Vector(target.position);
-                    joints.Add((target.group, target.label), joint);
-                }
-            }
-
             var meshAssets = new Mesh[document.meshes.Length];
             using (var reader = new BinaryReader(File.OpenRead(dataFolder + "/scene-meshes.bytes")))
             {
@@ -130,8 +118,7 @@ namespace WindyIslands.Preview
                 if (item.group == 0) continue;
                 var visual = new GameObject(item.label);
                 var group = groups[item.group];
-                if (!string.IsNullOrEmpty(item.joint) && joints.TryGetValue((item.group, item.joint), out var joint))
-                    group = joint;
+
                 visual.transform.SetParent(group, false);
                 visual.transform.localPosition = Vector(item.position) - group.position;
                 visual.transform.localRotation = Rotation(item.rotation);
@@ -152,7 +139,10 @@ namespace WindyIslands.Preview
             camera.nearClipPlane = 0.08f;
             camera.farClipPlane = adventure ? 160f : 120f;
             if (adventure)
+            {
+                NativeAnimals.Build(groups[1], groups[2]);
                 ConfigureAdventure(document, groups, meshAssets, camera);
+            }
             else
             {
                 var director = camera.gameObject.AddComponent<PreviewCamera>();

@@ -6,7 +6,8 @@ namespace WindyIslands.Preview
 {
     public sealed partial class VillageAdventure
     {
-        static readonly string[] CostumeNames = { "Авиатор", "Дождевик", "Космонавт" };
+        const int CostumesPerAnimal = 3;
+        static readonly string[] CostumeNames = { "Авиатор", "Дождевик", "Космонавт", "Без костюма" };
         static readonly string[] Joints = { "ArmL", "ArmR", "FootL", "FootR", "Face", "Tail" };
         readonly Transform[,] rig = new Transform[2, 6];
         readonly int[] costume = new int[2];
@@ -65,7 +66,7 @@ namespace WindyIslands.Preview
             {
                 for (int joint = 0; joint < Joints.Length; joint++)
                     rig[species, joint] = animals[species].Find(Joints[joint]);
-                SelectOutfit(species, Mathf.Clamp(PlayerPrefs.GetInt(SavePrefix + "Costume" + species, species), 0, 2));
+                SelectOutfit(species, Mathf.Clamp(PlayerPrefs.GetInt(SavePrefix + "Costume" + species, species == 1 ? 3 : 0), 0, CostumeNames.Length - 1));
             }
             music.volume = PlayerPrefs.GetFloat(SavePrefix + "Music", 0.65f);
             reward.volume = PlayerPrefs.GetFloat(SavePrefix + "Effects", 0.75f);
@@ -82,8 +83,8 @@ namespace WindyIslands.Preview
         void SelectOutfit(int species, int style)
         {
             costume[species] = style;
-            for (int index = 0; index < CostumeNames.Length; index++)
-                outfits[species * CostumeNames.Length + index].gameObject.SetActive(index == style);
+            for (int index = 0; index < CostumesPerAnimal; index++)
+                outfits[species * CostumesPerAnimal + index].gameObject.SetActive(index == style);
         }
 
         void AnimateAnimals()
@@ -110,6 +111,8 @@ namespace WindyIslands.Preview
         {
             paused = value;
             settingsOpen = false;
+            menuSlot = 0;
+            priorDirection = Vector2Int.zero;
             if (!paused)
                 wardrobeOpen = false;
             portraitLight.enabled = false;

@@ -177,6 +177,18 @@ Shader "Windy Islands/Preview Surface"
                     float3 thread = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv*_Frequency).rgb;
                     albedo = _BaseColor.rgb*(0.61+dot(thread,float3(0.34,0.53,0.13))*0.68);
                 }
+                if (_Kind == 8 || _Kind == 9)
+                {
+                    float grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv*float2(5.5,2.8)).r;
+                    albedo = i.color.rgb*(0.77+grain*0.43);
+                    float3 tangent = SafeNormalize(ddx(i.positionWS));
+                    float3 bitangent = SafeNormalize(ddy(i.positionWS));
+                    n = SafeNormalize(n-tangent*clamp(ddx(grain),-0.18,0.18)*0.39-bitangent*clamp(ddy(grain),-0.18,0.18)*0.39);
+                    float rim = pow(1-saturate(dot(n,GetWorldSpaceNormalizeViewDir(i.positionWS))),3.0);
+                    emission += albedo*(0.07+rim*0.14);
+                    occlusion = lerp(0.86,1,grain);
+                    if (_Kind == 9) albedo *= lerp(0.72,1.12,i.color.a);
+                }
                 if (_Kind == 5 || _Kind == 7)
                 {
                     if (_Kind == 5) clip(texel.a-_Cutoff);

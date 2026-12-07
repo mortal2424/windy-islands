@@ -106,7 +106,7 @@ namespace WindyIslands.Preview
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
             {
                 if (wardrobeOpen) SetPaused(false);
-                else if (settingsOpen) settingsOpen = false;
+                else if (settingsOpen) OpenSettings(false);
                 else
                 {
                     if (paused) played = true;
@@ -115,6 +115,7 @@ namespace WindyIslands.Preview
             }
             if (paused)
             {
+                NavigateMenu();
                 if (wardrobeOpen)
                     FrameOutfit();
                 return;
@@ -123,7 +124,7 @@ namespace WindyIslands.Preview
                 Swap();
             jumpRequested |= Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.JoystickButton0);
             glideRequested |= Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.JoystickButton1);
-            if (Input.GetKeyDown(KeyCode.JoystickButton3))
+            if (Input.GetKeyDown(KeyCode.JoystickButton5) || Input.GetKeyDown(KeyCode.JoystickButton3))
                 Swap();
             heading += ((Input.GetKey(KeyCode.E) ? 1 : 0) - (Input.GetKey(KeyCode.Q) ? 1 : 0)) * 100f * Time.deltaTime;
             if (Input.GetMouseButton(1))

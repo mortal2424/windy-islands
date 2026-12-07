@@ -27,7 +27,10 @@ for renderer in scene["objects"]:
     assert len(renderer["materials"]) == len(scene["meshes"][renderer["mesh"]]["surfaces"])
     assert all(0 <= material < len(scene["materials"]) for material in renderer["materials"])
     assert all(math.isfinite(value) for field in ("position", "rotation", "scale") for value in renderer[field])
-assert groups == set(range(3 + len(scene.get("targets", []))))
+if scene["format"] == 1:
+    assert groups == {0, 1, 2}
+else:
+    assert groups == {0, *range(3, 3 + len(scene["targets"]))}, "Unity adventure must not import Godot heroes"
 if scene["format"] == 2:
     targets = {target["label"] for target in scene["targets"]}
     assert {"Compass", "Windmill", "Glider"} <= targets
