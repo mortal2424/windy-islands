@@ -14,13 +14,18 @@ float waves(vec2 p) {
 
 void fragment() {
 	vec2 at = UV;
-	float detail = waves(vec2(at.x*38.0,(at.y-TIME*0.38)*5.7));
-	float current = waves(vec2(at.x*15.0,(at.y-TIME*0.58)*3.6));
-	float ripple = smoothstep(0.46,0.76,detail*0.58+current*0.42);
-	float curtain = smoothstep(0.0,0.16,at.x)*(1.0-smoothstep(0.80,1.0,at.x));
-	float foam = max(smoothstep(0.79,1.0,at.y),(1.0-smoothstep(0.0,0.16,at.y)))*0.5;
-	ALBEDO = mix(vec3(0.10,0.40,0.55),vec3(0.76,0.93,0.97),ripple*0.91+foam*0.12);
-	EMISSION = ALBEDO * 0.22;
-	ROUGHNESS = 0.36;
-	ALPHA = curtain*(0.49+ripple*0.36+foam*0.09);
+	float time = TIME*0.47;
+	float acceleration = at.y*(0.57+at.y*0.43);
+	float runnels = waves(vec2(at.x*42.0,(acceleration-time)*5.2));
+	float breakage = waves(vec2(at.x*18.0,(acceleration-time*1.13)*8.3));
+	float bright = smoothstep(0.34,0.82,runnels*0.59+breakage*0.41);
+	float sides = smoothstep(0.0,0.18,at.x)*(1.0-smoothstep(0.82,1.0,at.x));
+	float edge_noise = waves(vec2(at.x*12.5,at.y*13.0-time*2.30));
+	float lip = 1.0-smoothstep(0.02,0.20,at.y+edge_noise*0.08);
+	float aeration = smoothstep(0.70,0.98,at.y)*edge_noise;
+	float dispersion = clamp(bright*0.88+lip*0.29+aeration*0.39,0.0,1.0);
+	ALBEDO = mix(vec3(0.096,0.31,0.39),vec3(0.79,0.88,0.88),dispersion);
+	EMISSION = ALBEDO*(0.14+bright*0.12);
+	ROUGHNESS = mix(0.18,0.46,dispersion);
+	ALPHA = sides*(0.32+bright*0.54+lip*0.15)*(1.0-smoothstep(0.95,1.0,at.y)*0.49);
 }

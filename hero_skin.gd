@@ -2,6 +2,8 @@ extends RefCounted
 
 const FUR := preload("res://fur.gdshader")
 const FACE_MESH := preload("res://face_mesh.gd")
+const SHAPES := preload("res://character_shapes.gd")
+const EYE := preload("res://eye.gdshader")
 const CREAM := Color("#f0d2aa")
 const DARK := Color("#3a3037")
 const NOSE := Color("#332933")
@@ -40,17 +42,57 @@ func smooth(part: Node3D, at: Vector3, size: Vector3, tint: Color, roughness := 
 	blob.material_override.roughness = roughness
 	return blob
 
-func eye(face: Node3D, at: Vector3, wide: float, side: int) -> void:
+func eye(face: Node3D, at: Vector3, width: float, side: int) -> void:
 	var direction := float(side)
 	var eye_socket := joint(face,"EyeL" if side < 0 else "EyeR",at)
 	eye_socket.rotation.y = -direction*(0.31 if species==1 else 0.17)
 	eye_socket.rotation.z = direction*0.10
-	fur(eye_socket,Vector3(0,0,0.026),Vector3(wide*1.14,0.159,0.091),DARK if species==0 else Color("#5e3e32"))
-	smooth(eye_socket,Vector3(0,-0.003,-0.015),Vector3(wide,0.137,0.084),Color("#d0b494"),0.44)
-	smooth(eye_socket,Vector3(-direction*0.005,-0.003,-0.051),Vector3(wide*0.80,0.126,0.051),IRIS.lightened(0.19),0.26)
-	smooth(eye_socket,Vector3(-direction*0.007,-0.003,-0.074),Vector3(wide*0.59,0.108,0.036),Color("#241a1c"),0.13)
-	smooth(eye_socket,Vector3(-0.022,0.03,-0.094),Vector3(0.032,0.026,0.011),Color("#fff1dc"),0.25)
-	smooth(eye_socket,Vector3(0.019,-0.021,-0.090),Vector3(0.013,0.011,0.009),Color("#bea180"),0.33)
+	fur(eye_socket,Vector3(0,0,0.030),Vector3(width*1.10,0.146 if species==0 else 0.132,0.102),DARK if species==0 else Color("#644738"))
+	var globe: MeshInstance3D = game.oval(eye_socket,Vector3(0,0.0,-0.025),Vector3(width,0.127 if species==0 else 0.113,0.124),IRIS)
+	var finish := ShaderMaterial.new()
+	finish.shader = EYE
+	finish.set_shader_parameter("iris",Color("#996237") if species==0 else Color("#644028"))
+	finish.set_shader_parameter("sclera",Color("#9f856e") if species==0 else Color("#7b604d"))
+	finish.set_shader_parameter("look",-direction*0.068)
+	globe.material_override = finish
+
+func torso(model: Node3D, coat: Color, belly: Color) -> void:
+	var skin: MeshInstance3D = game.mesh(model,SHAPES.torso(species),Vector3.ZERO,coat)
+	var finish := ShaderMaterial.new()
+	finish.shader = FUR
+	finish.set_shader_parameter("fibers",fibers)
+	finish.set_shader_parameter("fur_color",coat)
+	finish.set_shader_parameter("cheek_color",belly)
+	finish.set_shader_parameter("belly",true)
+	skin.material_override = finish
+
+func ear(face: Node3D, side: int, at: Vector3, coat: Color) -> void:
+	var pinna := joint(face,"EarL" if side<0 else "EarR",at)
+	pinna.rotation.z = side*(-0.34 if species==0 else -0.21)
+	pinna.rotation.y = side*0.16
+	var outline := Vector3(0.232,0.29,0.151) if species==0 else Vector3(0.18,0.202,0.121)
+	fur(pinna,Vector3(0,0,0.045),outline,coat)
+	var inset: MeshInstance3D = game.mesh(pinna,SHAPES.pinna(species),Vector3(0,0,-0.005),coat)
+	var finish := ShaderMaterial.new()
+	finish.shader = FUR
+	finish.set_shader_parameter("fibers",fibers)
+	finish.set_shader_parameter("fur_color",coat.lightened(0.09))
+	finish.set_shader_parameter("ear_tint",true)
+	inset.material_override = finish
+
+func whiskers(face: Node3D, side: int) -> void:
+	var base := Vector3(side*(0.106 if species==0 else 0.149),-0.107,-0.432 if species==0 else -0.554)
+	for strand in range(3):
+		var start := base+Vector3(side*strand*0.012,-strand*0.017,0)
+		var middle := start+Vector3(side*(0.091+strand*0.008),0.023-strand*0.012,0.024)
+		var end := middle+Vector3(side*(0.123-strand*0.009),0.009-strand*0.007,0.051)
+		var shade := Color("#c1a989") if species==0 else Color("#a68468")
+		for segment in [[start,middle],[middle,end]]:
+			var a: Vector3 = segment[0]
+			var b: Vector3 = segment[1]
+			var fiber: MeshInstance3D = game.cylinder(face,(a+b)*0.5,0.00065,0.0013,a.distance_to(b),shade,5)
+			fiber.quaternion = Quaternion(Vector3.UP,(b-a).normalized())
+			fiber.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func sculpt_face(face: Node3D, tint: Color, muzzle: Color) -> void:
 	var geometry := FACE_MESH.build(species)
@@ -163,19 +205,17 @@ func paws(model: Node3D, body: Color, paw: Color, distance: float) -> void:
 
 func raccoon(model: Node3D) -> void:
 	var gray := Color("#827773")
-	fur(model,Vector3(0,0.50,0.053),Vector3(0.60,0.80,0.57),gray)
-	fur(model,Vector3(0,0.465,-0.219),Vector3(0.407,0.57,0.193),CREAM)
+	torso(model,gray,CREAM)
 	paws(model,gray,DARK,0.325)
 	var face := joint(model,"Face",Vector3(0,0.945,-0.041))
 	sculpt_face(face,gray,CREAM)
 	for side in [-1,1]:
-		var ear := fur(face,Vector3(side*0.327,0.276,0.015),Vector3(0.212,0.29,0.195),gray.lightened(0.11))
-		ear.rotation.z = -side*0.35
-		fur(face,Vector3(side*0.344,0.299,-0.064),Vector3(0.139,0.186,0.062),Color("#a38978")).rotation.z = -side*0.35
+		ear(face,side,Vector3(side*0.323,0.284,0.025),gray.lightened(0.09))
 		for tuft_index in range(3):
 			var tuft := fur(face,Vector3(side*(0.36+tuft_index*0.030),-0.071-tuft_index*0.057,-0.112),Vector3(0.287,0.095,0.19),CREAM.darkened(tuft_index*0.06))
 			tuft.rotation.z = -side*(0.14+tuft_index*0.31)
-		eye(face,Vector3(side*0.187,0.083,-0.29),0.145,side)
+		eye(face,Vector3(side*0.184,0.084,-0.292),0.144,side)
+		whiskers(face,side)
 	mouth(face)
 	nose(face,Vector3(0,-0.067,-0.484),0.171)
 	var tail := joint(model,"Tail",Vector3(0,0.35,0.24))
@@ -187,15 +227,14 @@ func capybara(model: Node3D) -> void:
 	var coat := Color("#b18363")
 	var snout := Color("#c29a75")
 	var paw := Color("#635044")
-	fur(model,Vector3(0,0.46,0.115),Vector3(0.76,0.77,0.76),coat)
-	fur(model,Vector3(0,0.49,-0.19),Vector3(0.51,0.57,0.21),snout)
+	torso(model,coat,snout)
 	paws(model,coat,paw,0.365)
 	var face := joint(model,"Face",Vector3(0,0.91,-0.116))
 	sculpt_face(face,coat,snout)
 	for side in [-1,1]:
-		fur(face,Vector3(side*0.272,0.302,0.093),Vector3(0.171,0.193,0.151),coat.darkened(0.34)).rotation.z = -side*0.19
-		fur(face,Vector3(side*0.275,0.311,0.024),Vector3(0.103,0.11,0.063),Color("#ac8466"))
-		eye(face,Vector3(side*0.221,0.085,-0.248),0.105,side)
+		ear(face,side,Vector3(side*0.273,0.302,0.075),coat.darkened(0.22))
+		eye(face,Vector3(side*0.217,0.088,-0.246),0.112,side)
+		whiskers(face,side)
 		# Capybaras have a wide, softly squared muzzle with two dark nostrils.
 		smooth(face,Vector3(side*0.102,-0.064,-0.56),Vector3(0.076,0.050,0.045),NOSE,0.51).rotation.z = side*0.24
 	mouth(face)
@@ -203,7 +242,7 @@ func capybara(model: Node3D) -> void:
 static func animate(model: Node3D, time: float, pace: float, flying: bool) -> void:
 	var speed := clampf(pace,0.0,1.0)
 	var stride := sin(time*11.5)*speed
-	var bob := absf(stride)*0.058
+	var bob := absf(stride)*0.034
 	model.position.y = bob if not flying else 0.014*sin(time*8)
 	model.get_node("FootL").rotation.x = stride*0.68 if not flying else -0.27
 	model.get_node("FootR").rotation.x = -stride*0.68 if not flying else -0.27
@@ -215,6 +254,8 @@ static func animate(model: Node3D, time: float, pace: float, flying: bool) -> vo
 	var blink := minf(1.0,absf(fposmod(time+0.13,5.6)-5.1)*11.0+0.12)
 	head.get_node("EyeL").scale.y = blink
 	head.get_node("EyeR").scale.y = blink
+	head.get_node("EarL").rotation.x = 0.05*sin(time*2.2+0.53)*speed
+	head.get_node("EarR").rotation.x = 0.05*sin(time*2.2-0.53)*speed
 	var tail := model.get_node_or_null("Tail") as Node3D
 	if tail != null:
 		tail.rotation.y = sin(time*(4.6 if speed>0.1 else 2.8))*(0.10+speed*0.19)

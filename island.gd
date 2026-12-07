@@ -26,6 +26,7 @@ const FOLLOW_SPACING := 3.65
 const TRAIL_SAMPLE := 0.26
 const TOTAL_BELLS := 6
 const VILLAGE := preload("res://village.gd")
+const HARBOR := preload("res://harbor.gd")
 const MENU := preload("res://game_menu.gd")
 const REQUIRED_FEATHERS := 6
 const LIGHTHOUSE := Vector3(0,0,-30.3)
@@ -175,28 +176,13 @@ func build_world() -> void:
 	sails = village.plant_scene()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 811
-	for index in range(17):
-		var center := Vector3(rng.randf_range(-48,48),rng.randf_range(-8,-3.2),rng.randf_range(-55,15))
-		for puff in range(4):
-			var cloud := oval(self,center+Vector3(puff*1.64, rng.randf_range(-0.3,0.42),rng.randf_range(-0.6,0.6)),Vector3(3.85,rng.randf_range(0.9,1.65),2.55),Color("#eaf6f5"))
-			cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var dock := Vector3(-6.7,0,11)
 	for index in range(10):
-		block(self,dock+Vector3(index*0.52-2.15,0.11,0.35),Vector3(0.5,0.21,3.9),Color("#ac7651").lightened(0.04*(index%3)),true)
+		block(self,dock+Vector3(index*0.52-2.15,0.11,0.35),Vector3(0.5,0.21,3.9),Color("#ac7651"),true).material_override = village.timber
 		for edge in [-1,1]:
 			if index%3 == 0:
 				cylinder(self,dock+Vector3(index*0.52-2.15,0.4,edge*1.95),0.13,0.14,0.93,Color("#80533d"),9)
-	oval(self,dock+Vector3(0,3.62,0.4),Vector3(6.25,2.77,3.22),TEAL)
-	oval(self,dock+Vector3(-2.45,3.68,0.4),Vector3(1.38,1.64,1.89),Color("#c86c53"))
-	oval(self,dock+Vector3(0,1.36,0.46),Vector3(3.6,1.34,1.99),Color("#a96440"))
-	oval(self,dock+Vector3(0,1.71,0.46),Vector3(3.46,0.3,2.02),Color("#d18f62"))
-	for index in range(3):
-		var window_at := dock+Vector3(index*0.67-0.67,1.36,1.38)
-		oval(self,window_at,Vector3(0.47,0.43,0.12),GOLD)
-		oval(self,window_at+Vector3.BACK*0.067,Vector3(0.34,0.32,0.08),Color("#3d7893"))
-	for side in [-1,1]:
-		for x in [-1.2,1.2]:
-			cylinder(self,dock+Vector3(x,2.43,0.43+side*0.64),0.039,0.039,1.48,GOLD,6)
+	HARBOR.new(self,village.timber).make(dock)
 	for index in range(7):
 		cylinder(self,LIGHTHOUSE+Vector3(0,0.47+index*0.92,0),1.18-index*0.075,1.24-index*0.075,0.93,Color("#ecddbf") if index%2 == 0 else Color("#b85c51"))
 	cylinder(self,LIGHTHOUSE+Vector3.UP*6.43,0.98,0.98,0.23,GOLD)
@@ -216,6 +202,7 @@ func build_world() -> void:
 		var moss_at := cave+Vector3(rng.randf_range(-2.8,2.6),0.18,rng.randf_range(-0.4,1.2))
 		var moss_rock := oval(self,moss_at,Vector3(rng.randf_range(0.33,0.91),rng.randf_range(0.32,0.54),rng.randf_range(0.39,0.68)),Color("#607347"))
 		moss_rock.rotation.y = rng.randf_range(-1.6,1.6)
+		moss_rock.material_override = grotto_stone
 	var waterfall := ShaderMaterial.new()
 	waterfall.shader = preload("res://water.gdshader")
 	for index in range(2):

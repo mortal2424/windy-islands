@@ -1,8 +1,8 @@
 config_version=5
 
 [application]
-config/name="Ветролёт"
-config/version="0.7.0"
+config/name="Приключения енота и капибары"
+config/version="0.8.0"
 config/icon="res://art/app-icon.png"
 run/main_scene="res://main.tscn"
 

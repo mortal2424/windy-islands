@@ -7,6 +7,8 @@ uniform float texture_scale = 2.0;
 uniform int face_species = -1;
 uniform sampler2D facial_albedo : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool striped_tail = false;
+uniform bool ear_tint = false;
+uniform bool belly = false;
 uniform vec4 cheek_color : source_color = vec4(0.94,0.77,0.53,1.0);
 uniform vec4 mask_color : source_color = vec4(0.195,0.135,0.13,1.0);
 varying vec3 shape_position;
@@ -24,6 +26,15 @@ void fragment() {
 	float fibers_value = texture(fibers,strands).r;
 	float undercoat = texture(fibers,strands * 0.27 + vec2(0.319,0.281)).r;
 	vec3 color = fur_color.rgb;
+	if (ear_tint) {
+		color = mix(color,COLOR.rgb,COLOR.a*0.76);
+	}
+	if (belly) {
+		vec3 body = shape_position;
+		float coat = (1.0-smoothstep(0.65,1.02,length(vec2(body.x/0.209,(body.y-0.47)/0.319))))
+			*(1.0-smoothstep(-0.11,0.06,body.z));
+		color = mix(color,cheek_color.rgb,coat*0.88);
+	}
 	vec3 head = shape_position;
 	if (striped_tail) {
 		float bands = smoothstep(-0.20,0.20,sin(shape_position.z*28.8-0.53+shape_position.x*2.0));
