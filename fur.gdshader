@@ -9,6 +9,7 @@ uniform sampler2D facial_albedo : source_color, filter_linear_mipmap, repeat_dis
 uniform bool striped_tail = false;
 uniform bool ear_tint = false;
 uniform bool belly = false;
+uniform bool strand_volume = false;
 uniform vec4 cheek_color : source_color = vec4(0.94,0.77,0.53,1.0);
 uniform vec4 mask_color : source_color = vec4(0.195,0.135,0.13,1.0);
 varying vec3 shape_position;
@@ -80,8 +81,10 @@ void fragment() {
 	vec3 dx = normalize(dFdx(VERTEX)+vec3(0.00001));
 	vec3 dy = normalize(dFdy(VERTEX)+vec3(0.00001));
 	NORMAL = normalize(NORMAL-dx*clamp(dFdx(micro),-0.13,0.13)*0.51-dy*clamp(dFdy(micro),-0.13,0.13)*0.39);
-	ALBEDO = color * (0.82 + fibers_value*0.33 + undercoat*0.15);
-	ROUGHNESS = 0.94;
-	SPECULAR = 0.19;
-	AO = 0.92 + fibers_value*0.08;
+	float thickness = COLOR.r;
+	float shading = strand_volume ? mix(0.77,1.11,thickness) : 1.0;
+	ALBEDO = color * (0.82 + fibers_value*0.33 + undercoat*0.15)*shading;
+	ROUGHNESS = strand_volume ? 0.87 : 0.94;
+	SPECULAR = strand_volume ? 0.25 : 0.19;
+	AO = (0.92 + fibers_value*0.08)*(strand_volume ? mix(0.75,0.98,thickness) : 1.0);
 }

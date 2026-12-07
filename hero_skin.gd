@@ -3,6 +3,7 @@ extends RefCounted
 const FUR := preload("res://fur.gdshader")
 const HEAD_MESHES := [preload("res://art/characters/raccoon-head.obj"),preload("res://art/characters/capybara-head.obj")]
 const SMILE_MESHES := [preload("res://art/characters/raccoon-smile.obj"),preload("res://art/characters/capybara-smile.obj")]
+const EXPRESSION := preload("res://face_expression.gd")
 const SHAPES := preload("res://character_shapes.gd")
 const EYE := preload("res://eye.gdshader")
 const CREAM := Color("#f0d2aa")
@@ -97,7 +98,9 @@ func whiskers(face: Node3D, side: int) -> void:
 
 func sculpt_face(face: Node3D, tint: Color, muzzle: Color) -> void:
 	var geometry: ArrayMesh = HEAD_MESHES[species]
-	var model: MeshInstance3D = game.mesh(face,geometry,Vector3.ZERO,tint)
+	var model: MeshInstance3D = game.mesh(face,EXPRESSION.mesh_with_smile(geometry,species),Vector3.ZERO,tint)
+	model.name = "FaceSurface"
+	face.set_meta("species",species)
 	var shader_material := ShaderMaterial.new()
 	shader_material.shader = FUR
 	shader_material.set_shader_parameter("fibers",fibers)
@@ -109,8 +112,11 @@ func sculpt_face(face: Node3D, tint: Color, muzzle: Color) -> void:
 	shader_material.set_shader_parameter("texture_scale",2.1)
 	model.material_override = shader_material
 	var feathering := fur_outline(geometry)
-	var detail: MeshInstance3D = game.mesh(face,feathering,Vector3.ZERO,tint)
-	detail.material_override = shader_material
+	var detail: MeshInstance3D = game.mesh(face,EXPRESSION.mesh_with_smile(feathering,species),Vector3.ZERO,tint)
+	detail.name = "FurFringe"
+	var strand_finish := shader_material.duplicate() as ShaderMaterial
+	strand_finish.set_shader_parameter("strand_volume",true)
+	detail.material_override = strand_finish
 	detail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func fur_outline(source: ArrayMesh) -> ArrayMesh:
@@ -132,29 +138,42 @@ func fur_outline(source: ArrayMesh) -> ArrayMesh:
 		var normal := normals[index]
 		if (absf(normal.x)<0.46 and point.y<0.23) or (point.z < -0.34) or point.y < -0.15 or (species==1 and (point.y>0.17 or point.z < -0.15)):
 			continue
-		var sweep := Vector3(0.96*signf(point.x),-0.38,0.38)
+		var sweep := Vector3(0.90*signf(point.x),-0.48,0.31)
 		if point.y > 0.24:
 			sweep = Vector3(0.37,0.77,0.26)
-		var wedge := normal.cross(sweep).normalized()
-		var length := rng.randf_range(0.020,0.042)*(1.0 if species==0 else 0.53)
-		var base := point-normal*0.003
-		var tip := base+normal*length*0.54+sweep.normalized()*length*0.76
-		for vertex in [base+wedge*0.006,base-wedge*0.006,tip]:
-			tool.set_normal(normal)
-			tool.set_uv(uvs[index])
-			tool.add_vertex(vertex)
+		var along := sweep.normalized()
+		var sweep_normal := normal.cross(along)
+		if sweep_normal.length_squared() < 0.04:
+			continue
+		var wedge := sweep_normal.normalized()
+		var length := rng.randf_range(0.024,0.059)*(1.0 if species==0 else 0.61)
+		if species==0 and absf(point.x)>0.32 and point.y<0.03:
+			length *= 1.25
+		var base := point-normal*0.005
+		var shoulder := base+normal*length*0.34+along*length*0.37
+		var tip := shoulder+normal*length*0.17+along*length*0.52
+		var width := rng.randf_range(0.0035,0.0065)
+		var geometry_points := [base+wedge*width,base-wedge*width,shoulder+wedge*width*0.46,shoulder-wedge*width*0.46,tip]
+		for i in [0,1,2,1,3,2,2,3,4]:
+			var value := 0.0 if i<2 else (1.0 if i==4 else 0.55)
+			tool.set_normal((normal+along*value*0.18).normalized())
+			tool.set_uv(uvs[index]+Vector2(value*0.013,value*0.011))
+			tool.set_color(Color(value,1.0,1.0,1.0))
+			tool.add_vertex(geometry_points[i])
 	return tool.commit()
 
 func mouth(face: Node3D) -> void:
-	var smile: MeshInstance3D = game.mesh(face,SMILE_MESHES[species],Vector3.ZERO,Color("#362423"))
+	var smile: MeshInstance3D = game.mesh(face,EXPRESSION.mesh_with_smile(SMILE_MESHES[species],species),Vector3.ZERO,Color("#362423"))
+	smile.name = "MouthSurface"
+	var details := joint(face,"MouthDetails",Vector3.ZERO)
 	smile.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
 	smile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var tongue := Vector3(0,-0.213,-0.439) if species==0 else Vector3(0,-0.240,-0.497)
-	smooth(face,tongue+Vector3.FORWARD*0.009,Vector3(0.081,0.021,0.018),Color("#ac6b60"),0.76)
+	smooth(details,tongue+Vector3.FORWARD*0.009,Vector3(0.081,0.021,0.018),Color("#ac6b60"),0.76)
 	var upper := Vector3(0,-0.182,-0.454) if species==0 else Vector3(0,-0.220,-0.531)
 	var width := 0.109 if species==0 else 0.091
 	for side in [-1,1]:
-		smooth(face,upper+Vector3(side*width*0.22,0,-0.010),Vector3(width*0.43,0.027,0.026),Color("#e4cfb4"),0.63)
+		smooth(details,upper+Vector3(side*width*0.22,0,-0.010),Vector3(width*0.43,0.027,0.026),Color("#e4cfb4"),0.63)
 
 func striped_tail(tail: Node3D, gray: Color) -> void:
 	var outil := SurfaceTool.new()
@@ -231,7 +250,7 @@ func capybara(model: Node3D) -> void:
 		smooth(face,Vector3(side*0.081,-0.054,-0.582),Vector3(0.064,0.038,0.028),NOSE,0.51).rotation.z = side*0.24
 	mouth(face)
 
-static func animate(model: Node3D, time: float, pace: float, flying: bool) -> void:
+static func animate(model: Node3D, time: float, pace: float, flying: bool, reaction := 0.0) -> void:
 	var speed := clampf(pace,0.0,1.0)
 	var stride := sin(time*11.5)*speed
 	var bob := absf(stride)*0.034
@@ -243,11 +262,22 @@ static func animate(model: Node3D, time: float, pace: float, flying: bool) -> vo
 	var head := model.get_node("Face") as Node3D
 	head.rotation.y = sin(time*1.7)*0.068
 	head.rotation.x = sin(time*0.89)*0.033
-	var blink := minf(1.0,absf(fposmod(time+0.13,5.6)-5.1)*11.0+0.12)
+	var blink := 0.11+0.89*smoothstep(0.01,0.123,absf(fposmod(time+0.13,5.6)-5.10))
 	head.get_node("EyeL").scale.y = blink
 	head.get_node("EyeR").scale.y = blink
-	head.get_node("EarL").rotation.x = 0.05*sin(time*2.2+0.53)*speed
-	head.get_node("EarR").rotation.x = 0.05*sin(time*2.2-0.53)*speed
+	head.get_node("EarL").rotation.x = 0.05*sin(time*2.2+0.53)*(0.23+speed)+reaction*0.12
+	head.get_node("EarR").rotation.x = 0.05*sin(time*2.2-0.53)*(0.23+speed)+reaction*0.12
+	var smile := clampf(0.14+0.16*sin(time*1.16)+0.7*reaction,0.05,1.0)
+	for part in ["FaceSurface","FurFringe","MouthSurface"]:
+		var facial_mesh := head.get_node(part) as MeshInstance3D
+		facial_mesh.set_blend_shape_value(0,smile)
+	var details := head.get_node("MouthDetails") as Node3D
+	var species: int = head.get_meta("species")
+	for child in details.get_children():
+		var rest: Vector3 = child.get_meta("rest",child.position)
+		if not child.has_meta("rest"):
+			child.set_meta("rest",rest)
+		child.position = rest.lerp(EXPRESSION.smile_position(rest,species),smile)
 	var tail := model.get_node_or_null("Tail") as Node3D
 	if tail != null:
 		tail.rotation.y = sin(time*(4.6 if speed>0.1 else 2.8))*(0.10+speed*0.19)

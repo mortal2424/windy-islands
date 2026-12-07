@@ -22,8 +22,7 @@ const SETTINGS_PATH := "user://settings.cfg"
 const WARDROBE_DETAIL := preload("res://wardrobe_detail.gd")
 const HERO_SKIN := preload("res://hero_skin.gd")
 const PORTRAITS := ["res://art/portrait-raccoon.jpg","res://art/portrait-capybara.jpg"]
-const FOLLOW_SPACING := 3.65
-const TRAIL_SAMPLE := 0.26
+const COMPANION_ROUTE := preload("res://companion_route.gd")
 const TOTAL_BELLS := 6
 const VILLAGE := preload("res://village.gd")
 const HARBOR := preload("res://harbor.gd")
@@ -58,6 +57,7 @@ var feather_count := 0
 var checkpoint := Vector3(0, 0.2, 11)
 var camera_heading := 0.0
 var elapsed := 0.0
+var reaction_until := 0.0
 var finished := false
 var found_compass := false
 var update_button: Button
@@ -67,10 +67,9 @@ var companion_models: Array[Node3D] = []
 var companion_clothing := Node3D.new()
 var companion_wing: Node3D
 var companion_velocity := Vector3.ZERO
-var trail: Array[Dictionary] = []
-var trail_origin := Vector3.ZERO
+var companion_route := COMPANION_ROUTE.new()
+var companion_offset := 0.0
 var hero_icons: Array[Button] = []
-var follow_anchor := Vector3.ZERO
 var companion_side := 1.0
 var visited_districts: Dictionary = {}
 var swapped_this_frame := false
@@ -597,13 +596,14 @@ func movement_input(delta: float) -> Vector2:
 func _physics_process(delta: float) -> void:
 	if is_instance_valid(menu) and menu.visible:
 		return
+	elapsed += delta
 	if wardrobe_open:
 		var preview := hero.position + Vector3(0.9,1.3,-2.55).rotated(Vector3.UP, raccoon.rotation.y)
 		camera.position = camera.position.lerp(preview, minf(1, delta * 12))
 		camera.look_at(hero.position + Vector3(-0.58,0.72,0).rotated(Vector3.UP, raccoon.rotation.y))
 		portrait_light.position = hero.position + Vector3(-0.50,1.70,-1.66).rotated(Vector3.UP,raccoon.rotation.y)
+		pose_model(raccoon_model if wardrobe.hero_index == 0 else capybara_model,clothing,Vector3.ZERO,false,elapsed)
 		return
-	elapsed += delta
 	sails.rotate_z(delta * 0.24)
 	for ring in wind_rings:
 		ring.rotation.y += delta * 0.28
@@ -665,14 +665,14 @@ func update_objectives(delta: float) -> void:
 			feathers.remove_at(i)
 			token.queue_free()
 			feather_count += 1
-			chime.play()
+			play_reward()
 			refresh_hud()
 	if not found_compass:
 		compass.rotate_y(delta * 1.55)
 		if compass.position.distance_to(hero.position + Vector3.UP * 0.55) < 1.1:
 			found_compass = true
 			compass.hide()
-			chime.play()
+			play_reward()
 			refresh_hud()
 	for i in range(bells.size()-1,-1,-1):
 		var bell := bells[i]
@@ -681,12 +681,12 @@ func update_objectives(delta: float) -> void:
 			bells.remove_at(i)
 			bell.queue_free()
 			bell_count += 1
-			chime.play()
+			play_reward()
 			refresh_hud()
 	if not finished and feather_count >= REQUIRED_FEATHERS and hero.position.distance_to(LIGHTHOUSE) < 2.15:
 		finished = true
 		checkpoint = LIGHTHOUSE + Vector3(0,0.35,2.3)
-		chime.play()
+		play_reward()
 		beacon.material_override = material(GOLD, true)
 		var light := OmniLight3D.new()
 		light.light_color = GOLD
@@ -777,13 +777,12 @@ func setup_companion() -> void:
 	reset_trail()
 
 func reset_trail() -> void:
-	trail.clear()
-	trail_origin = hero.position
-	companion.position = hero.position + Vector3(-1.6,0,3.15)
-	follow_anchor = companion.position
+	companion.position = hero.position + Vector3(-1.35,0,3.42)
 	companion.rotation.y = raccoon.rotation.y
 	companion_velocity = Vector3.ZERO
+	companion_offset = 0.0
 	companion_wing.hide()
+	companion_route.reset(companion.position,hero.position,raccoon.rotation.y)
 
 func refresh_party() -> void:
 	var lead: int = wardrobe.hero_index
@@ -817,7 +816,7 @@ func select_hero(index: int) -> void:
 
 func pose_model(model: Node3D, costume: Node3D, velocity: Vector3, flying: bool, phase: float) -> void:
 	var speed := Vector2(velocity.x,velocity.z).length()
-	HERO_SKIN.animate(model,phase,speed/4.7,flying)
+	HERO_SKIN.animate(model,phase,speed/4.7,flying,smoothstep(0.0,0.65,maxf(reaction_until-elapsed,0.0)))
 	costume.position.y = model.position.y
 	var scarf := costume.get_node_or_null("Scarf") as Node3D
 	if scarf:
@@ -825,33 +824,53 @@ func pose_model(model: Node3D, costume: Node3D, velocity: Vector3, flying: bool,
 		scarf.rotation.x = 0.16 if flying else 0.06*sin(phase*4.1)
 
 func follow_leader(delta: float) -> void:
-	if hero.position.distance_to(trail_origin) > TRAIL_SAMPLE:
-		trail.append({"position":hero.position,"flying":glider,"rotation":raccoon.rotation.y})
-		trail_origin = hero.position
-	if trail.is_empty():
-		return
-	var retained := ceili(FOLLOW_SPACING/TRAIL_SAMPLE)
-	while trail.size() > retained and follow_anchor.distance_to(trail[0].position) < 0.24:
-		trail.pop_front()
-	var step: Dictionary = trail[0]
-	if trail.size() >= retained or hero.position.distance_to(companion.position) > FOLLOW_SPACING+0.9:
-		follow_anchor = follow_anchor.move_toward(step.position,delta*(9.4 if glider else 6.7))
-	var desired := follow_anchor
-	if not step.flying:
-		var lateral := Vector3(companion_side*1.18,0,0).rotated(Vector3.UP,step.rotation)
-		var candidate := follow_anchor + lateral
-		var state := get_world_3d().direct_space_state
-		var feet := PhysicsRayQueryParameters3D.create(candidate+Vector3.UP*0.35,candidate+Vector3.DOWN*0.37,1,[hero.get_rid()])
-		var crossing := PhysicsRayQueryParameters3D.create(follow_anchor+Vector3.UP*0.53,candidate+Vector3.UP*0.53,1,[hero.get_rid()])
-		var landing := state.intersect_ray(feet)
-		if not landing.is_empty() and landing.normal.y > 0.62 and state.intersect_ray(crossing).is_empty():
-			desired = landing.position
+	companion_route.record(hero.position,raccoon.rotation.y,glider,hero.is_on_floor())
+	var point := companion_route.delayed_point()
+	var space := get_world_3d().direct_space_state
+	var right := Vector3.RIGHT.rotated(Vector3.UP,point.heading)
+	var offset := 0.0
+	if point.grounded and side_is_clear(space,point.at,right*companion_side*1.08):
+		offset = companion_side*1.08
+	companion_offset = lerpf(companion_offset,offset,1.0-exp(-4.6*delta))
+	var target := point.at
+	var lateral := right*companion_offset
+	if point.grounded and absf(companion_offset)>0.015 and side_is_clear(space,point.at,lateral):
+		target += lateral
 	var previous := companion.position
-	companion.position = companion.position.move_toward(desired,delta*(9.5 if step.flying else 6.6))
-	companion_velocity = (companion.position-previous)/delta
-	companion.rotation.y = lerp_angle(companion.rotation.y,step.rotation,minf(1.0,delta*9.5))
-	companion_wing.visible = step.flying
-	pose_model(companion_models[1-wardrobe.hero_index],companion_clothing,companion_velocity,companion_wing.visible,elapsed-0.46)
+	var available_speed := 9.2 if point.flying else 6.3
+	var next := previous.move_toward(previous.lerp(target,1.0-exp(-8.4*delta)),available_speed*delta)
+	if point.grounded and is_blocked(space,previous,next):
+		# An inside corner can obstruct the side lane. Rejoin the leader's lane.
+		companion_offset = move_toward(companion_offset,0.0,3.5*delta)
+		next = previous.move_toward(previous.lerp(point.at,1.0-exp(-7.0*delta)),available_speed*delta)
+		if is_blocked(space,previous,next):
+			next = previous
+	companion.position = next
+	var motion := (next-previous)/delta
+	companion_velocity = companion_velocity.lerp(motion,1.0-exp(-11.0*delta))
+	var facing := point.heading
+	if not point.flying and Vector2(motion.x,motion.z).length()>0.32:
+		facing = atan2(-motion.x,-motion.z)
+	elif not point.flying and hero.velocity.length()<0.25:
+		var toward := hero.position-next
+		if Vector2(toward.x,toward.z).length()>0.5:
+			facing = atan2(-toward.x,-toward.z)
+	companion.rotation.y = lerp_angle(companion.rotation.y,facing,1.0-exp(-8.0*delta))
+	companion_wing.visible = point.flying
+	pose_model(companion_models[1-wardrobe.hero_index],companion_clothing,companion_velocity,point.flying,elapsed-0.46)
+
+func side_is_clear(space: PhysicsDirectSpaceState3D, origin: Vector3, lateral: Vector3) -> bool:
+	var candidate := origin+lateral
+	var feet := PhysicsRayQueryParameters3D.create(candidate+Vector3.UP*0.29,candidate+Vector3.DOWN*0.31,1,[hero.get_rid()])
+	var landing := space.intersect_ray(feet)
+	return not landing.is_empty() and landing.normal.y>0.65 and not is_blocked(space,origin,candidate)
+
+func is_blocked(space: PhysicsDirectSpaceState3D, start: Vector3, end: Vector3) -> bool:
+	if start.distance_squared_to(end)<0.00001:
+		return false
+	var shoulder := Vector3.UP*0.51
+	var query := PhysicsRayQueryParameters3D.create(start+shoulder,end+shoulder,1,[hero.get_rid()])
+	return not space.intersect_ray(query).is_empty()
 
 func swap_hero() -> void:
 	if wardrobe_open or not started or menu.visible:
@@ -869,13 +888,17 @@ func swap_hero() -> void:
 	companion.rotation.y = old_angle
 	companion_velocity = old_velocity
 	companion_wing.visible = flying
-	trail.reverse()
-	trail_origin = hero.position
-	follow_anchor = companion.position
+	companion_route.turn_around(companion.position,hero.position,old_angle,raccoon.rotation.y,flying,glider)
+	companion_offset = 0.0
 	companion_side = -companion_side
 	wardrobe.hero_index = 1-wardrobe.hero_index
 	wardrobe.update_labels()
 	refresh_party()
 	appearance.set_value("style","hero",wardrobe.hero_index)
 	appearance.save(SAVE_PATH)
+	play_reward()
+
+
+func play_reward() -> void:
+	reaction_until = elapsed+0.85
 	chime.play()
