@@ -119,7 +119,11 @@ Shader "Windy Islands/Preview Surface"
                 float eyeExclusion = smoothstep(0.73,1.45,length((float2(abs(p.x),p.y)-eye)/float2(0.091,0.075)));
                 float mouthExclusion = smoothstep(0.60,1.2,length((p.xy-float2(0,-0.15))/float2(0.17,0.12)));
                 float weight = face*reference.a*eyeExclusion*mouthExclusion*(1-smoothstep(0.33,0.47,abs(p.x)))*(1-smoothstep(0.15,0.31,p.y));
-                return lerp(color,reference.rgb,weight*(raccoon?0.71:0.46));
+                color = lerp(color,reference.rgb,weight*(raccoon?0.58:0.34));
+                float mouthY = (raccoon ? -0.174 : -0.205) + abs(p.x)*0.12;
+                float lip = (1-smoothstep(0.004,0.014,abs(p.y-mouthY))) *
+                    (1-smoothstep(0.12,0.23,abs(p.x))) * smoothstep(0.27,0.42,p.z);
+                return lerp(color, color*0.28, lip*0.76);
             }
 
             half4 FragmentProgram(Interpolators i) : SV_Target

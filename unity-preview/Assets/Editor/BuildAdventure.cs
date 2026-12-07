@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEngine;
 
 namespace WindyIslands.Preview
@@ -16,6 +17,21 @@ namespace WindyIslands.Preview
 
         [MenuItem("Приключения/Собрать игровой APK Unity")]
         public static void BuildAdventureAndroid() => BuildApk(AdventureScene, true);
+
+        static void SetAdventureAndroidIcon()
+        {
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AdventureBranding/game-icon.png");
+            if (!texture)
+                throw new InvalidOperationException("The Android game icon could not be imported.");
+            var target = NamedBuildTarget.Android;
+            foreach (PlatformIconKind kind in PlayerSettings.GetSupportedIconKinds(target))
+            {
+                PlatformIcon[] slots = PlayerSettings.GetPlatformIcons(target, kind);
+                foreach (PlatformIcon slot in slots)
+                    slot.SetTextures(Array.ConvertAll(new int[Math.Max(1, slot.minLayerCount)], _ => texture));
+                PlayerSettings.SetPlatformIcons(target, kind, slots);
+            }
+        }
 
         static void ConfigureAdventure(PreviewData document, List<Transform> groups, Mesh[] meshes, Camera camera)
         {

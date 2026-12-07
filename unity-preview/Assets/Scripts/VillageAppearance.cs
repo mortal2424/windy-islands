@@ -42,7 +42,7 @@ namespace WindyIslands.Preview
                 try
                 {
                     var current = JsonUtility.FromJson<PublishedVersion>(request.downloadHandler.text);
-                    if (current != null && current.version_code > 2 &&
+                    if (current != null && current.version_code > 3 &&
                         System.Version.TryParse(current.version, out _))
                     {
                         update = current;
@@ -102,6 +102,7 @@ namespace WindyIslands.Preview
         void SetPaused(bool value)
         {
             paused = value;
+            settingsOpen = false;
             if (!paused)
                 wardrobeOpen = false;
             stick = Vector2.zero;
@@ -114,73 +115,9 @@ namespace WindyIslands.Preview
         {
             Transform animal = animals[dressing];
             Vector3 pivot = animal.position + Vector3.up * 0.7f;
-            Vector3 offset = animal.rotation * new Vector3(0.7f, 0.54f, 2.6f);
+            Vector3 offset = animal.rotation * new Vector3(0.84f, 0.34f, 2.35f);
             followCamera.transform.position = Vector3.Lerp(followCamera.transform.position, pivot + offset, Time.deltaTime * 9f);
             followCamera.transform.LookAt(pivot);
-        }
-
-        void DrawPause(float width)
-        {
-            float x = wardrobeOpen ? 30f : width / 2 - 185f;
-            var window = new Rect(x, 105, 370, 492);
-            GUILayout.BeginArea(window, GUI.skin.box);
-            if (wardrobeOpen)
-            {
-                GUILayout.Label("Гардероб", hud);
-                if (GUILayout.Button(dressing == 0 ? "Енот" : "Капибара", button, GUILayout.Height(52)))
-                    dressing = 1 - dressing;
-                for (int style = 0; style < CostumeNames.Length; style++)
-                {
-                    if (!GUILayout.Button((costume[dressing] == style ? "✓  " : "") + CostumeNames[style],
-                        button, GUILayout.Height(52)))
-                        continue;
-                    SelectOutfit(dressing, style);
-                    PlayerPrefs.SetInt(SavePrefix + "Costume" + dressing, style);
-                    PlayerPrefs.Save();
-                }
-                if (GUILayout.Button("Назад", button, GUILayout.Height(52)))
-                    wardrobeOpen = false;
-            }
-            else
-            {
-                GUILayout.Label("Пауза", hud);
-                music.volume = Setting("Музыка", "Music", music.volume, 0f, 1f);
-                reward.volume = Setting("Эффекты", "Effects", reward.volume, 0f, 1f);
-                cameraSpeed = Setting("Камера", "Camera", cameraSpeed, 0.4f, 1.8f);
-                bool shadows = PlayerPrefs.GetInt(SavePrefix + "Shadows", 1) != 0;
-                bool requested = GUILayout.Toggle(shadows, "Тени", button, GUILayout.Height(40));
-                if (requested != shadows)
-                {
-                    ApplyShadows(requested);
-                    PlayerPrefs.SetInt(SavePrefix + "Shadows", requested ? 1 : 0);
-                    PlayerPrefs.Save();
-                }
-                if (GUILayout.Button("Гардероб", button, GUILayout.Height(50)))
-                {
-                    dressing = leader;
-                    wardrobeOpen = true;
-                }
-                if (GUILayout.Button(updateLabel, button, GUILayout.Height(42)) && !checkingUpdate)
-                {
-                    if (update != null) Application.OpenURL(Distribution + ApkFilename);
-                    else StartCoroutine(CheckUnityUpdate());
-                }
-                if (GUILayout.Button("Продолжить", button, GUILayout.Height(50)))
-                    SetPaused(false);
-            }
-            GUILayout.EndArea();
-        }
-
-        float Setting(string label, string key, float value, float min, float max)
-        {
-            GUILayout.Label(label, hud);
-            float next = GUILayout.HorizontalSlider(value, min, max, GUILayout.Height(24));
-            if (Mathf.Abs(value - next) > 0.002f)
-            {
-                PlayerPrefs.SetFloat(SavePrefix + key, next);
-                PlayerPrefs.Save();
-            }
-            return next;
         }
 
         static void ApplyShadows(bool enabled)

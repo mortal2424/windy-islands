@@ -57,8 +57,8 @@ func export_preview() -> void:
 	game.raccoon.rotation.y = -0.075
 	game.companion.rotation.y = 0.115
 	if full_world:
-		refine_animal(game.raccoon_model,false)
-		refine_animal(game.companion_models[1],true)
+		refine_animal(game,game.raccoon_model,false)
+		refine_animal(game,game.companion_models[1],true)
 		detach_outfits(game)
 		game.wing.show()
 		detach(game.wing,"Glider")
@@ -101,40 +101,152 @@ func detach_outfits(game: Node) -> void:
 			game.dress_model(outfit,style,species)
 			detach(outfit,"Outfit %d %d" % [species,style])
 
-func refine_animal(model: Node3D, capybara: bool) -> void:
+func refine_animal(game: Node, model: Node3D, capybara: bool) -> void:
 	var face := model.get_node("Face") as Node3D
-	face.scale = Vector3(0.93,0.94,1.035) if capybara else Vector3(0.89,0.96,1.11)
-	(face.get_node("MouthDetails") as Node3D).hide()
+	var details := face.get_node("MouthDetails") as Node3D
 	(face.get_node("MouthSurface") as Node3D).hide()
+	for piece in details.get_children():
+		(piece as Node3D).hide()
 	var head := face.get_node("FaceSurface") as MeshInstance3D
-	head.mesh = load("res://art/characters/%s-head.obj" % ("capybara" if capybara else "raccoon"))
+	var skin := head.material_override.duplicate() as ShaderMaterial
+	var coat := Color("#a46639") if capybara else Color("#72695e")
+	skin.set_shader_parameter("fur_color",coat)
+	skin.set_shader_parameter("cheek_color",Color("#987252") if capybara else Color("#c8b99c"))
+	head.material_override = skin
+	var original: Mesh = load("res://art/characters/%s-head.obj" % ("capybara" if capybara else "raccoon"))
+	head.mesh = sculpt_head(original,capybara)
 	var fringe := face.get_node("FurFringe") as MeshInstance3D
-	fringe.mesh = trim_fur(fringe.mesh,0.36 if capybara else 0.56)
+	fringe.mesh = groom(head.mesh,capybara,true)
+	fringe.material_override = skin.duplicate()
+	(fringe.material_override as ShaderMaterial).set_shader_parameter("strand_volume",true)
 	for side in [-1,1]:
 		var id := "L" if side<0 else "R"
 		var eye := face.get_node("Eye"+id) as Node3D
-		eye.scale = Vector3(0.76,0.60,0.53) if capybara else Vector3(0.80,0.66,0.57)
-		eye.position.z += 0.012
+		eye.position = head_point(eye.position,capybara)
+		eye.scale = Vector3(0.94,0.82,0.78) if capybara else Vector3(0.88,0.78,0.72)
+		var globe := eye.get_child(1) as MeshInstance3D
+		var eye_finish := globe.material_override.duplicate() as ShaderMaterial
+		eye_finish.set_shader_parameter("sclera",Color("#c3a389") if capybara else Color("#a48c78"))
+		eye_finish.set_shader_parameter("iris",Color("#613a22") if capybara else Color("#744628"))
+		globe.material_override = eye_finish
 		var ear := face.get_node("Ear"+id) as Node3D
-		ear.scale = Vector3(0.76,0.72,0.91) if capybara else Vector3(0.78,1.12,0.85)
-		ear.position.x *= 0.91
+		ear.position = head_point(ear.position,capybara)
+		ear.position.x *= 0.94
+		ear.scale = Vector3(0.82,0.80,0.89) if capybara else Vector3(0.77,1.18,0.84)
 		if not capybara:
-			ear.rotation.z = side*-0.14
-	if not capybara:
+			ear.rotation.z = side*-0.17
+		var brow_at := eye.position + Vector3(side*0.011,0.066,0.011)
+		var brow: MeshInstance3D = game.oval(face,brow_at,Vector3(0.103,0.025,0.032),
+			Color("#623b28") if capybara else Color("#3e3731"))
+		brow.rotation.z = side*-0.19
+		brow.material_override.roughness = 0.91
+		if capybara:
+			var tooth: MeshInstance3D = game.block(face,Vector3(side*0.025,-0.222,-0.548),
+				Vector3(0.046,0.037,0.017),Color("#ead8b6"))
+			tooth.rotation.z = side*0.035
+	if capybara:
+		var muzzle: MeshInstance3D = game.oval(face,Vector3(0,-0.078,-0.572),Vector3(0.213,0.142,0.087),Color("#58453d"))
+		muzzle.material_override.roughness = 0.78
+		for side in [-1,1]:
+			var nostril: MeshInstance3D = game.oval(face,Vector3(side*0.050,-0.069,-0.611),
+				Vector3(0.048,0.022,0.012),Color("#251911"))
+			nostril.rotation.z = side*0.34
+			nostril.material_override.roughness = 0.9
+	else:
 		var tail := model.get_node("Tail") as Node3D
-		tail.scale = Vector3(1.08,1.13,1.06)
+		tail.scale = Vector3(1.06,1.14,1.06)
+		add_coat(tail.get_child(0) as MeshInstance3D,false)
+	add_coat(model.get_child(0) as MeshInstance3D,capybara)
 
-func trim_fur(mesh: Mesh, ratio: float) -> ArrayMesh:
+func head_point(point: Vector3, capybara: bool) -> Vector3:
+	var muzzle := smoothstep(0.14,0.49,-point.z)
+	var cheek := smoothstep(0.12,0.40,absf(point.x))*(1.0-smoothstep(0.03,0.26,point.y))
+	if capybara:
+		return Vector3(point.x*(0.96+0.15*cheek-0.10*muzzle),
+			point.y*0.95-0.008*muzzle,point.z*(0.99+0.035*muzzle))
+	return Vector3(point.x*(0.94-0.13*muzzle+0.035*cheek),
+		point.y*0.96,point.z*(1.01+0.055*muzzle))
+
+func sculpt_head(mesh: Mesh, capybara: bool) -> ArrayMesh:
 	var arrays := mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	for start in range(0,vertices.size()-8,9):
-		var root := (vertices[start]+vertices[start+1])*0.5
-		for corner in range(9):
-			vertices[start+corner] = root.lerp(vertices[start+corner],ratio)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in vertices.size():
+		var at := vertices[i]
+		var normal := normals[i]
+		var tangent := normal.cross(Vector3.UP if absf(normal.y)<0.9 else Vector3.RIGHT).normalized()
+		var bitangent := normal.cross(tangent)
+		var base := head_point(at,capybara)
+		normals[i] = ((head_point(at+tangent*0.003,capybara)-base).cross(
+			head_point(at+bitangent*0.003,capybara)-base)).normalized()
+		vertices[i] = base
 	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
 	var result := ArrayMesh.new()
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return result
+
+func add_coat(body: MeshInstance3D, capybara: bool) -> void:
+	if body==null or not body.material_override is ShaderMaterial:
+		return
+	var finish := body.material_override.duplicate() as ShaderMaterial
+	if capybara:
+		finish.set_shader_parameter("fur_color",Color("#a86e43"))
+	body.material_override = finish
+	var layers := MeshInstance3D.new()
+	layers.name = "Directional coat strands"
+	layers.mesh = groom(body.mesh,capybara,false)
+	var fiber_material := finish.duplicate() as ShaderMaterial
+	fiber_material.set_shader_parameter("strand_volume",true)
+	layers.material_override = fiber_material
+	body.add_child(layers)
+
+func groom(mesh: Mesh, capybara: bool, face: bool) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+	var count := indices.size() if not indices.is_empty() else vertices.size()
+	var surface_tool := SurfaceTool.new()
+	surface_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 893 if capybara else 215
+	for i in range(0,count-2,3):
+		var a := indices[i] if not indices.is_empty() else i
+		var b := indices[i+1] if not indices.is_empty() else i+1
+		var c := indices[i+2] if not indices.is_empty() else i+2
+		var area := (vertices[b]-vertices[a]).cross(vertices[c]-vertices[a]).length()*0.5
+		var expected := area*(2100.0 if face else 1150.0)
+		var strands := floori(expected)
+		if rng.randf()<fmod(expected,1.0):
+			strands += 1
+		for k in strands:
+			var u := sqrt(rng.randf())
+			var v := rng.randf()
+			var weights := Vector3(1.0-u,u*(1.0-v),u*v)
+			var at := vertices[a]*weights.x+vertices[b]*weights.y+vertices[c]*weights.z
+			if face and at.z<(-0.36 if capybara else -0.29) and (absf(at.x)<0.22 or at.y>0.025):
+				continue
+			var normal := (normals[a]*weights.x+normals[b]*weights.y+normals[c]*weights.z).normalized()
+			var flow := Vector3(signf(at.x)*0.43,-0.86,0.38) if face else Vector3(0.19*signf(at.x),-1,0.37)
+			if face and at.y>0.23:
+				flow = Vector3(signf(at.x)*0.32,0.61,0.53)
+			flow = (flow-normal*normal.dot(flow)).normalized()
+			var side := normal.cross(flow)*rng.randf_range(0.0018,0.0034)
+			var length := rng.randf_range(0.017,0.046)*(1.0 if capybara else 1.15)
+			var tex := uv[a]*weights.x+uv[b]*weights.y+uv[c]*weights.z if not uv.is_empty() else Vector2.ZERO
+			var tone := rng.randf_range(0.16,0.75)
+			var base := at-normal*0.002
+			var middle := base+flow*length*0.57+normal*length*0.30
+			var tip := base+flow*length+normal*length*0.31
+			var points := [base-side,base+side,middle-side*0.55,middle+side*0.55,tip]
+			for corner in [0,1,2,1,3,2,2,3,4]:
+				surface_tool.set_normal(normal)
+				surface_tool.set_uv(tex+Vector2(0,0.012*corner))
+				surface_tool.set_color(Color(tone,1,1,1))
+				surface_tool.add_vertex(points[corner])
+	return surface_tool.commit()
 
 func detach(node: Node3D, label: String) -> void:
 	detached[node] = targets.size()+3

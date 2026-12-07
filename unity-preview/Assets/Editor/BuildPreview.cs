@@ -174,13 +174,14 @@ namespace WindyIslands.Preview
                 throw new InvalidOperationException("Create the comparison scene first.");
             Directory.CreateDirectory("Builds");
             PlayerSettings.productName = "Приключения · Unity";
-            PlayerSettings.bundleVersion = adventure ? "1.1" : "1.0";
-            PlayerSettings.Android.bundleVersionCode = adventure ? 2 : 1;
+            PlayerSettings.bundleVersion = adventure ? "1.2" : "1.0";
+            PlayerSettings.Android.bundleVersionCode = adventure ? 3 : 1;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.windyislands.unitypreview");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
             PlayerSettings.Android.useCustomKeystore = false;
+            if (adventure) SetAdventureAndroidIcon();
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             EditorUserBuildSettings.buildAppBundle = false;
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions {

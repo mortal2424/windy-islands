@@ -51,9 +51,6 @@ namespace WindyIslands.Preview
         Vector2 stickOrigin;
         Vector2 stick;
         string notice = "";
-        GUIStyle hud;
-        GUIStyle button;
-        Texture2D hudBackground;
 
         public void Configure(Transform[] models, Transform[] gliders, Transform[] goals, Transform[] costumes,
             Transform sails, Light lighthouse, AudioSource soundtrack, AudioSource chime, Camera camera, Vector3 spawn)
@@ -99,13 +96,23 @@ namespace WindyIslands.Preview
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointZ", beaconLit ? unlocked.z : start.z));
             Respawn();
             PlaceCamera(1f);
+            SetPaused(true);
+            StartCoroutine(CheckUnityUpdate());
         }
 
         void Update()
         {
             ReadTouch();
-            if (Input.GetKeyDown(KeyCode.Escape))
-                SetPaused(!paused);
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
+            {
+                if (wardrobeOpen) SetPaused(false);
+                else if (settingsOpen) settingsOpen = false;
+                else
+                {
+                    if (paused) played = true;
+                    SetPaused(!paused);
+                }
+            }
             if (paused)
             {
                 if (wardrobeOpen)
@@ -186,24 +193,23 @@ namespace WindyIslands.Preview
                     float x = position.x / pixel;
                     float y = 720f - position.y / pixel;
                     float screenWidth = Screen.width / pixel;
-                    if (x > screenWidth - 175f && x < screenWidth - 25f)
-                    {
-                        if (y >= 495f && y <= 569f) glideRequested = true;
-                        if (y >= 589f && y <= 679f) jumpRequested = true;
-                    }
+                    Vector2 point = new Vector2(x, y);
+                    if (y < 74f) continue;
+                    if (Vector2.Distance(point, JumpPosition(screenWidth)) <= 53f) { jumpRequested = true; continue; }
+                    if (Vector2.Distance(point, GlidePosition(screenWidth)) <= 53f) { glideRequested = true; continue; }
                     if (moveFinger < 0 && position.x < Screen.width * 0.43f && position.y < Screen.height * 0.52f)
                     {
                         moveFinger = touch.fingerId;
                         stickOrigin = position;
                     }
                     else if (lookFinger < 0 && position.x > Screen.width * 0.38f &&
-                        position.x < Screen.width - 155f * pixel && position.y < Screen.height - 90f * pixel)
+                        position.y < Screen.height - 74f * pixel)
                         lookFinger = touch.fingerId;
                 }
                 bool ended = touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled;
                 if (touch.fingerId == moveFinger)
                 {
-                    stick = ended ? Vector2.zero : Vector2.ClampMagnitude((position - stickOrigin) / (68f * pixel), 1f);
+                    stick = ended ? Vector2.zero : Vector2.ClampMagnitude((position - stickOrigin) / (53f * pixel), 1f);
                     if (ended) moveFinger = -1;
                 }
                 if (touch.fingerId == lookFinger)
@@ -357,51 +363,5 @@ namespace WindyIslands.Preview
             noticeUntil = Time.time + 4f;
         }
 
-        void OnGUI()
-        {
-            if (hud == null)
-                CreateStyles();
-            float scale = Screen.height / 720f;
-            float width = Screen.width / scale;
-            Matrix4x4 previous = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
-            string goal = beaconLit ? "Маяк зажжён" : feathers >= RequiredFeathers ? "Зажги маяк" : $"Перья {feathers}/{RequiredFeathers}";
-            GUI.Label(new Rect(24, 20, 422, 47), $"{goal}    Колокольчики {bells}/6    Компас {(compass ? "✓" : "—")}", hud);
-            if (GUI.Button(new Rect(width - 245, 20, 146, 48), leader == 0 ? "Капибара" : "Енот", button) && !paused)
-                Swap();
-            if (GUI.Button(new Rect(width - 86, 20, 62, 48), "Ⅱ", button))
-                SetPaused(!paused);
-            if (paused)
-                DrawPause(width);
-            else
-            {
-                GUI.Box(new Rect(34, 565, 150, 120), "Движение", button);
-                if (moveFinger >= 0)
-                    GUI.Box(new Rect(91 + stick.x * 42, 605 - stick.y * 42, 36, 36), "●", button);
-                if (GUI.Button(new Rect(width - 175, 495, 150, 74), gliding ? "Сложить" : "Планер", button) && !Application.isMobilePlatform)
-                    glideRequested = true;
-                if (GUI.Button(new Rect(width - 175, 589, 150, 90), "Прыжок", button) && !Application.isMobilePlatform)
-                    jumpRequested = true;
-                if (Time.time < noticeUntil)
-                    GUI.Label(new Rect(width / 2 - 220, 80, 440, 45), notice, hud);
-            }
-            GUI.matrix = previous;
-        }
-
-        void CreateStyles()
-        {
-            hudBackground = new Texture2D(1, 1);
-            hudBackground.SetPixel(0, 0, new Color(0.055f, 0.11f, 0.16f, 0.85f));
-            hudBackground.Apply();
-            hud = new GUIStyle(GUI.skin.label) { fontSize = 20, alignment = TextAnchor.MiddleCenter };
-            hud.normal.textColor = Color.white;
-            hud.normal.background = hudBackground;
-            button = new GUIStyle(GUI.skin.button) { fontSize = 22 };
-        }
-
-        void OnDestroy()
-        {
-            if (hudBackground) Destroy(hudBackground);
-        }
     }
 }
