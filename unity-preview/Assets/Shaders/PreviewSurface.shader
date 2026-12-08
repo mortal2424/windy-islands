@@ -195,6 +195,14 @@ Shader "Windy Islands/Preview Surface"
                     smoothness = 0.72;
                     emission = albedo * 0.05;
                 }
+                if (_Kind == 11)
+                {
+                    float bend = sin(i.positionWS.x * 5.9 + i.positionWS.z * 2.7 + _Time.y * 1.8);
+                    float ripple = sin(i.positionWS.z * 9.1 - _Time.y * 2.9 + bend * 0.8);
+                    n = SafeNormalize(n + float3(bend * 0.033, 0, ripple * 0.043));
+                    albedo *= 0.96 + ripple * 0.05;
+                    smoothness = 0.67;
+                }
                 if (_Kind == 5 || _Kind == 7)
                 {
                     if (_Kind == 5) clip(texel.a-_Cutoff);

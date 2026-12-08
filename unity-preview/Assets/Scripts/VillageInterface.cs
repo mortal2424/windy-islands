@@ -12,7 +12,7 @@ namespace WindyIslands.Preview
         readonly List<Texture2D> interfaceTextures = new List<Texture2D>();
         readonly Texture2D[] portraits = new Texture2D[2];
         Texture2D cover, panel, progressPanel, portraitFrame, activePortrait, pad, grip, action, activeAction;
-        GUIStyle standardButton, orangeButton, header, label, subtitle, caption;
+        GUIStyle standardButton, orangeButton, header, label, subtitle, caption, credits;
         Texture2D jumpGlyph, glideGlyph;
         bool settingsOpen;
         bool played;
@@ -36,6 +36,13 @@ namespace WindyIslands.Preview
             GUI.matrix = previous;
         }
 
+        void DrawModelCredits(float width)
+        {
+            var bounds = new Rect(width - 448, 694, 430, 21);
+            DrawPanel(bounds, progressPanel, 8);
+            GUI.Label(bounds, "Капибара · Mr Supreme (Flap), CC BY 4.0   |   Енот · vibeassets, CC0", credits);
+        }
+
         void DrawMainMenu(float width)
         {
             if (cover) GUI.DrawTexture(new Rect(0, 0, width, 720), cover, ScaleMode.ScaleAndCrop);
@@ -43,14 +50,16 @@ namespace WindyIslands.Preview
             GUI.color = new Color32(13, 36, 54, 90);
             GUI.DrawTexture(new Rect(0, 0, width, 720), Texture2D.whiteTexture);
             GUI.color = previous;
-            DrawPanel(new Rect(37, 139, 320, 442), panel, 24);
-            GUILayout.BeginArea(new Rect(52, 154, 290, 414));
+            float panelHeight = settingsOpen ? 493 : 442;
+            DrawPanel(new Rect(37, 139, 320, panelHeight), panel, 24);
+            GUILayout.BeginArea(new Rect(52, 154, 290, panelHeight - 28));
             if (settingsOpen)
             {
                 GUILayout.Label("Настройки", header);
-                music.volume = Slider("Громкость музыки", "Music", music.volume, 0, 1);
-                reward.volume = Slider("Громкость эффектов", "Effects", reward.volume, 0, 1);
-                cameraSpeed = Slider("Скорость камеры", "Camera", cameraSpeed, 0.5f, 1.5f);
+                music.volume = Slider("Громкость музыки", "Music", music.volume, 0, 1, 0);
+                reward.volume = Slider("Громкость эффектов", "Effects", reward.volume, 0, 1, 1);
+                cameraSpeed = Slider("Скорость камеры", "Camera", cameraSpeed, 0.5f, 1.5f, 2);
+                cameraZoom = Slider("Приближение камеры", CameraZoomKey, cameraZoom, 0f, 1f, 3);
                 bool shadows = PlayerPrefs.GetInt(SavePrefix + "Shadows", 1) != 0;
                 bool next = GUILayout.Toggle(shadows, "Мягкие тени", GUILayout.Height(43));
                 if (shadows != next)
@@ -59,11 +68,11 @@ namespace WindyIslands.Preview
                     PlayerPrefs.SetInt(SavePrefix + "Shadows", next ? 1 : 0);
                     PlayerPrefs.Save();
                 }
-                if (MenuButton("Назад", false, 4)) OpenSettings(false);
+                if (MenuButton("Назад", false, 5)) OpenSettings(false);
             }
             else
             {
-                GUILayout.Label("Приключения енота\nи капибары", header);
+                GUILayout.Label("Ветрята", header);
                 GUILayout.Label("Деревня ветров", subtitle);
                 GUILayout.Space(12);
                 if (MenuButton(played ? "Продолжить" : "Играть", true, 0)) ResumeAdventure();
@@ -72,6 +81,7 @@ namespace WindyIslands.Preview
                 GUILayout.Label("START · меню во время игры", label);
             }
             GUILayout.EndArea();
+            if (!played && !settingsOpen) DrawModelCredits(width);
         }
 
         void DrawVillageHud(float width, float scale)
@@ -87,21 +97,22 @@ namespace WindyIslands.Preview
 
             for (int species = 0; species < portraits.Length; species++)
             {
-                var tile = new Rect(width - 333 + species * 65, 12, 58, 57);
+                var tile = new Rect(width - 390 + species * 79, 10, 71, 70);
                 DrawPanel(tile, species == leader ? activePortrait : portraitFrame, 9);
                 if (portraits[species])
-                    GUI.DrawTexture(new Rect(tile.x + 5, tile.y + 5, 48, 47), portraits[species], ScaleMode.ScaleAndCrop);
+                    GUI.DrawTexture(new Rect(tile.x + 5, tile.y + 5, 61, 60), portraits[species], ScaleMode.ScaleAndCrop);
                 if (GUI.Button(tile, new GUIContent("", species == 0 ? "Енот" : "Капибара"), GUIStyle.none) && species != leader)
                     Swap();
             }
-            if (GUI.Button(new Rect(width - 203, 18, 90, 43), "Герои", orangeButton))
+            if (GUI.Button(new Rect(width - 231, 14, 108, 62), "Герои", orangeButton))
             {
                 SetPaused(true);
                 wardrobeOpen = true;
                 dressing = leader;
                 FrameOutfit();
             }
-            if (GUI.Button(new Rect(width - 104, 18, 86, 43), "Меню", standardButton)) SetPaused(true);
+            if (GUI.Button(new Rect(width - 114, 14, 102, 62), "Меню", standardButton)) SetPaused(true);
+            DrawResidentGreeting();
 
             Vector2 origin = moveFinger < 0 ? new Vector2(87, 637) : new Vector2(stickOrigin.x / scale, 720 - stickOrigin.y / scale);
             DrawDisk(origin, 52, pad);
@@ -110,18 +121,41 @@ namespace WindyIslands.Preview
             DrawAction(GlidePosition(width), true, gliding ? activeAction : action, "Планер");
         }
 
+        void DrawResidentGreeting()
+        {
+            VillageResident closest = null;
+            float distance = 2.05f * 2.05f;
+            foreach (VillageResident resident in residents)
+            {
+                if (!resident.CanTalk) continue;
+                float squared = (resident.transform.position - Leader.position).sqrMagnitude;
+                if (squared >= distance) continue;
+                closest = resident;
+                distance = squared;
+            }
+            if (!closest) return;
+            if (GUI.Button(new Rect(18, 80, 205, 41), "Поговорить", standardButton))
+            {
+                closest.Greet(Leader.position);
+                ShowNotice(closest.Greeting);
+            }
+        }
+
         void DrawWardrobe(float width)
         {
-            DrawPanel(new Rect(width - 326, 230, 308, 260), panel, 24);
-            GUILayout.BeginArea(new Rect(width - 311, 242, 278, 229));
+            DrawPanel(new Rect(width - 326, 230, 308, HasCostumes ? 260 : 184), panel, 24);
+            GUILayout.BeginArea(new Rect(width - 311, 242, 278, HasCostumes ? 229 : 155));
             GUILayout.Label("Гардероб", header);
             GUILayout.Label("Герой", menuNavigation && menuSlot == 0 ? subtitle : label);
             int selected = CycleRow(dressing == 0 ? "Енот" : "Капибара", dressing, 2);
             if (selected != dressing) ChooseHero(selected);
-            GUILayout.Label("Костюм", menuNavigation && menuSlot == 1 ? subtitle : label);
-            int outfit = CycleRow(CostumeNames[costume[dressing]], costume[dressing], CostumeNames.Length);
-            if (outfit != costume[dressing]) ChooseCostume(outfit);
-            if (MenuButton("В игру", true, 2)) ResumeAdventure();
+            if (HasCostumes)
+            {
+                GUILayout.Label("Костюм", menuNavigation && menuSlot == 1 ? subtitle : label);
+                int outfit = CycleRow(costume[dressing] == 0 ? CoverCostumeNames[dressing] : "Без костюма", costume[dressing], 2);
+                if (outfit != costume[dressing]) ChooseCostume(outfit);
+            }
+            if (MenuButton("В игру", true, HasCostumes ? 2 : 1)) ResumeAdventure();
             GUILayout.EndArea();
         }
 
@@ -135,9 +169,8 @@ namespace WindyIslands.Preview
             return index;
         }
 
-        float Slider(string title, string key, float value, float min, float max)
+        float Slider(string title, string key, float value, float min, float max, int slot)
         {
-            int slot = key == "Music" ? 0 : key == "Effects" ? 1 : 2;
             GUILayout.Label($"{title} · {Mathf.RoundToInt(value * 100)}%", menuNavigation && slot == menuSlot ? subtitle : label);
             float next = Mathf.Round(GUILayout.HorizontalSlider(value, min, max, GUILayout.Height(23)) * 20f) / 20f;
             if (!Mathf.Approximately(value, next))
@@ -156,7 +189,7 @@ namespace WindyIslands.Preview
         {
             Vector2 axis = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
             var direction = new Vector2Int(AxisStep(axis.x), AxisStep(axis.y));
-            int rows = settingsOpen ? 5 : 3;
+            int rows = wardrobeOpen && !HasCostumes ? 2 : settingsOpen ? 6 : 3;
             if (direction.y != 0 && direction.y != priorDirection.y)
             {
                 menuNavigation = true;
@@ -176,8 +209,9 @@ namespace WindyIslands.Preview
             {
                 int step = horizontal != 0 ? horizontal : select ? 1 : 0;
                 if (menuSlot == 0 && step != 0) ChooseHero(1 - dressing);
-                if (menuSlot == 1 && step != 0) ChooseCostume((costume[dressing] + step + 3) % 3);
-                if (menuSlot == 2 && select) ResumeAdventure();
+                if (HasCostumes && menuSlot == 1 && step != 0)
+                    ChooseCostume(1 - costume[dressing]);
+                if (menuSlot == (HasCostumes ? 2 : 1) && select) ResumeAdventure();
                 return;
             }
             if (settingsOpen)
@@ -187,14 +221,15 @@ namespace WindyIslands.Preview
                     if (menuSlot == 0) music.volume = AdjustSetting("Music", music.volume, horizontal, 0, 1);
                     if (menuSlot == 1) reward.volume = AdjustSetting("Effects", reward.volume, horizontal, 0, 1);
                     if (menuSlot == 2) cameraSpeed = AdjustSetting("Camera", cameraSpeed, horizontal, 0.5f, 1.5f);
-                    if (menuSlot == 3 && select)
+                    if (menuSlot == 3) cameraZoom = AdjustSetting(CameraZoomKey, cameraZoom, horizontal, 0f, 1f);
+                    if (menuSlot == 4 && select)
                     {
                         bool enabled = PlayerPrefs.GetInt(SavePrefix + "Shadows", 1) == 0;
                         ApplyShadows(enabled);
                         PlayerPrefs.SetInt(SavePrefix + "Shadows", enabled ? 1 : 0);
                         PlayerPrefs.Save();
                     }
-                    if (menuSlot == 4 && select) OpenSettings(false);
+                    if (menuSlot == 5 && select) OpenSettings(false);
                 }
                 return;
             }
@@ -230,7 +265,7 @@ namespace WindyIslands.Preview
         void RequestUpdate()
         {
             if (checkingUpdate) return;
-            if (update != null) Application.OpenURL(Distribution + ApkFilename);
+            if (updateDownloadUrl != null) Application.OpenURL(updateDownloadUrl);
             else StartCoroutine(CheckUnityUpdate());
         }
 
@@ -243,7 +278,7 @@ namespace WindyIslands.Preview
         void ChooseCostume(int outfit)
         {
             SelectOutfit(dressing, outfit);
-            PlayerPrefs.SetInt(SavePrefix + "Costume" + dressing, outfit);
+            PlayerPrefs.SetInt(SavePrefix + "CoverCostume" + dressing, outfit);
             PlayerPrefs.Save();
         }
 
@@ -320,6 +355,8 @@ namespace WindyIslands.Preview
             subtitle = Text(14, Gold);
             caption = Text(12, Cream);
             caption.alignment = TextAnchor.MiddleCenter;
+            credits = Text(12, Cream);
+            credits.alignment = TextAnchor.MiddleCenter;
             standardButton = ButtonStyle(new Color32(35, 70, 95, 255));
             orangeButton = ButtonStyle(new Color32(223, 117, 72, 255));
         }

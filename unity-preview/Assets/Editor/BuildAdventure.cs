@@ -33,6 +33,45 @@ namespace WindyIslands.Preview
             }
         }
 
+        const float BridgeDeckTop = .11f;
+
+        static void ClearBridgeDecks(PreviewData document, Mesh[] meshes)
+        {
+            foreach (ColliderData deck in document.colliders)
+            {
+                Vector3 size = Vector(deck.size);
+                if (deck.kind != 0 || Mathf.Abs(size.y - .24f) > .01f ||
+                    size.x < 2.9f || size.x > 3.2f || size.z < 7f) continue;
+
+                Vector3 center = Vector(deck.position);
+                Quaternion toLocal = Quaternion.Inverse(Rotation(deck.rotation));
+                var boards = new List<(ObjectData item, float along)>();
+                foreach (ObjectData item in document.objects)
+                {
+                    if (item.group != 0 || item.materials.Length != 1 || document.materials[item.materials[0]].main != "oak.png")
+                        continue;
+                    Vector3 local = toLocal * (Vector(item.position) - center);
+                    Vector3 dimensions = Vector3.Scale(meshes[item.mesh].bounds.size, Vector(item.scale));
+                    if (Mathf.Abs(local.x) > .025f || Mathf.Abs(local.z) > size.z * .5f ||
+                        dimensions.x < 2.9f || dimensions.x > 3.3f || dimensions.z > .85f) continue;
+                    boards.Add((item, local.z));
+                }
+                if (boards.Count < 2) continue;
+                boards.Sort((a, b) => a.along.CompareTo(b.along));
+                for (int i = 0; i < boards.Count; i++)
+                {
+                    ObjectData item = boards[i].item;
+                    Bounds bounds = meshes[item.mesh].bounds;
+                    int neighbor = i + 1 < boards.Count ? i + 1 : i - 1;
+                    float spacing = Mathf.Abs(boards[neighbor].along - boards[i].along);
+                    item.position[1] = BridgeDeckTop - bounds.max.y * item.scale[1];
+                    item.scale[2] = Mathf.Max(item.scale[2], (spacing + .004f) / bounds.size.z);
+                }
+                deck.position[1] = BridgeDeckTop - size.y * .5f;
+                Debug.Log($"Raised {boards.Count} bridge boards and their collision at {center}.");
+            }
+        }
+
         static void ConfigureAdventure(PreviewData document, List<Transform> groups, Mesh[] meshes, Camera camera)
         {
             var colliders = new GameObject("Village collision").transform;
@@ -73,6 +112,8 @@ namespace WindyIslands.Preview
                 text.alignment = TextAlignment.Center;
             }
 
+            VillageResident[] residents = VillageLiving.Build();
+
             var tokens = new List<Transform>();
             var rack = new Transform[6];
             Transform glider = null;
@@ -95,14 +136,18 @@ namespace WindyIslands.Preview
             if (!glider || !mill || tokens.Count != 18 || Array.Exists(rack, item => !item) || document.colliders.Length == 0)
                 throw new InvalidOperationException("The export must include the original windmill, glider, collision, 18 collectibles and six outfit sets.");
 
+            foreach (Transform outfit in rack)
+                outfit.gameObject.SetActive(false);
+
             var actors = new[] { groups[1], groups[2] };
-            var gliders = new Transform[2];
-            gliders[0] = glider;
+            var coverOutfits = CoverOutfits.Build(actors[0], actors[1], out Transform aviatorPack);
             glider.SetParent(actors[0], true);
-            gliders[1] = UnityEngine.Object.Instantiate(glider, actors[1], false);
-            gliders[1].name = "Glider";
-            foreach (Transform wing in gliders)
-                wing.gameObject.SetActive(false);
+            Transform companionWing = UnityEngine.Object.Instantiate(glider, actors[1], false);
+            companionWing.name = "Glider";
+            var gliders = new[] {
+                CoverOutfits.AddGliderPack(actors[0], glider, aviatorPack, .88f),
+                CoverOutfits.AddGliderPack(actors[1], companionWing, null, .79f)
+            };
 
             var beacon = new GameObject("Lighthouse beacon").AddComponent<Light>();
             beacon.type = LightType.Point;
@@ -130,7 +175,7 @@ namespace WindyIslands.Preview
             reward.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/AdventureAudio/chime.ogg");
             reward.playOnAwake = false;
             camera.gameObject.AddComponent<AudioListener>();
-            player.AddComponent<VillageAdventure>().Configure(actors, gliders, tokens.ToArray(), rack, mill,
+            player.AddComponent<VillageAdventure>().Configure(actors, gliders, tokens.ToArray(), coverOutfits, residents, mill,
                 beacon, music, reward, camera, Vector(document.spawn));
         }
     }

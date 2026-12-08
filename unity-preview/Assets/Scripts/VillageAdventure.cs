@@ -7,13 +7,15 @@ namespace WindyIslands.Preview
     {
         const string SavePrefix = "WindyIslands.Adventure.";
         const int RequiredFeathers = 6;
+        const float HudTouchBoundary = 86f;
         static readonly Vector3 Lighthouse = new Vector3(0, 0, 30.3f);
         static readonly Vector2[] Updrafts = { new Vector2(13, 8.8f), new Vector2(-12.8f, 4.7f) };
 
         [SerializeField] Transform[] animals;
-        [SerializeField] Transform[] wings;
+        [SerializeField] GliderPack[] wings;
         [SerializeField] Transform[] collectibles;
         [SerializeField] Transform[] outfits;
+        [SerializeField] VillageResident[] residents;
         [SerializeField] Transform windmill;
         [SerializeField] Light beacon;
         [SerializeField] AudioSource music;
@@ -27,10 +29,12 @@ namespace WindyIslands.Preview
             public Quaternion Facing;
             public float Time;
             public bool Gliding;
+            public bool Airborne;
         }
 
         readonly Queue<Footstep> trail = new Queue<Footstep>();
         CharacterController controller;
+        UprightAnimal[] uprightAnimals;
         Footstep delayedStep;
         Vector3 checkpoint;
         Vector3 velocity;
@@ -52,13 +56,14 @@ namespace WindyIslands.Preview
         Vector2 stick;
         string notice = "";
 
-        public void Configure(Transform[] models, Transform[] gliders, Transform[] goals, Transform[] costumes,
+        public void Configure(Transform[] models, GliderPack[] gliders, Transform[] goals, Transform[] costumes, VillageResident[] villageResidents,
             Transform sails, Light lighthouse, AudioSource soundtrack, AudioSource chime, Camera camera, Vector3 spawn)
         {
             animals = models;
             wings = gliders;
             collectibles = goals;
             outfits = costumes;
+            residents = villageResidents;
             windmill = sails;
             beacon = lighthouse;
             music = soundtrack;
@@ -75,6 +80,7 @@ namespace WindyIslands.Preview
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             controller = gameObject.AddComponent<CharacterController>();
             gameObject.layer = 2;
+            uprightAnimals = System.Array.ConvertAll(animals, animal => animal.GetComponent<UprightAnimal>());
             LoadAppearanceAndSettings();
             controller.height = 1.32f;
             controller.radius = 0.29f;
@@ -172,9 +178,15 @@ namespace WindyIslands.Preview
             if (transform.position.y < -9f)
                 Respawn();
             Leader.position = transform.position;
-            wings[leader].gameObject.SetActive(gliding);
+            wings[leader].SetDeployed(gliding);
+            Vector3 previousCompanion = Companion.position;
             Follow(dt);
-            AnimateAnimals();
+            uprightAnimals[leader].Animate(dt, new Vector2(velocity.x, velocity.z).magnitude, !controller.isGrounded, gliding);
+            Vector3 companionTravel = Companion.position - previousCompanion;
+            uprightAnimals[1 - leader].Animate(dt, new Vector2(companionTravel.x, companionTravel.z).magnitude / Mathf.Max(dt, .001f),
+                delayedStep.Airborne, delayedStep.Gliding);
+            uprightAnimals[leader].PlaceFeet(dt, controller.isGrounded && !gliding);
+            uprightAnimals[1 - leader].PlaceFeet(dt, !delayedStep.Airborne && !delayedStep.Gliding);
             if (windmill) windmill.Rotate(0, 0, 13.75f * dt, Space.World);
             PlaceCamera(1f - Mathf.Exp(-10f * dt));
             Collect(dt);
@@ -196,7 +208,7 @@ namespace WindyIslands.Preview
                     float y = 720f - position.y / pixel;
                     float screenWidth = Screen.width / pixel;
                     Vector2 point = new Vector2(x, y);
-                    if (y < 74f) continue;
+                    if (y < HudTouchBoundary) continue;
                     if (Vector2.Distance(point, JumpPosition(screenWidth)) <= 53f) { jumpRequested = true; continue; }
                     if (Vector2.Distance(point, GlidePosition(screenWidth)) <= 53f) { glideRequested = true; continue; }
                     if (moveFinger < 0 && position.x < Screen.width * 0.43f && position.y < Screen.height * 0.52f)
@@ -205,7 +217,7 @@ namespace WindyIslands.Preview
                         stickOrigin = position;
                     }
                     else if (lookFinger < 0 && position.x > Screen.width * 0.38f &&
-                        position.y < Screen.height - 74f * pixel)
+                        position.y < Screen.height - HudTouchBoundary * pixel)
                         lookFinger = touch.fingerId;
                 }
                 bool ended = touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled;
@@ -225,13 +237,13 @@ namespace WindyIslands.Preview
         void Follow(float dt)
         {
             trail.Enqueue(new Footstep {
-                Position = Leader.position, Facing = Leader.rotation, Time = travelTime, Gliding = gliding
+                Position = Leader.position, Facing = Leader.rotation, Time = travelTime, Gliding = gliding, Airborne = !controller.isGrounded
             });
             while (trail.Count > 0 && trail.Peek().Time <= travelTime - 0.65f)
                 delayedStep = trail.Dequeue();
             Vector3 target = delayedStep.Position;
             Vector3 lateral = delayedStep.Facing * new Vector3(1.05f, 0, 0);
-            if (!delayedStep.Gliding && Physics.Raycast(target + lateral + Vector3.up * 0.24f, Vector3.down,
+            if (!delayedStep.Airborne && Physics.Raycast(target + lateral + Vector3.up * 0.24f, Vector3.down,
                 out RaycastHit landing, 0.55f, 1) && landing.normal.y > 0.65f)
                 target = landing.point;
             Vector3 previous = Companion.position;
@@ -242,15 +254,14 @@ namespace WindyIslands.Preview
                 step = Vector3.MoveTowards(previous, delayedStep.Position, catchUpSpeed);
             if (!Physics.Linecast(previous + shoulder, step + shoulder, 1))
                 Companion.position = step;
-            companionPace = Vector3.Distance(previous, Companion.position) / Mathf.Max(dt, 0.001f);
             Companion.rotation = Quaternion.Slerp(Companion.rotation, delayedStep.Facing, dt * 8f);
-            wings[1 - leader].gameObject.SetActive(delayedStep.Gliding);
+            wings[1 - leader].SetDeployed(delayedStep.Gliding);
         }
 
         void PlaceCamera(float blend)
         {
             Vector3 pivot = transform.position + Vector3.up * 0.94f;
-            Vector3 offset = Quaternion.Euler(0, heading, 0) * new Vector3(0, 2.26f, -5.2f);
+            Vector3 offset = Quaternion.Euler(0, heading, 0) * new Vector3(0, 2.26f, -5.2f) * Mathf.Lerp(1f, .60f, cameraZoom);
             if (Physics.SphereCast(pivot, 0.17f, offset.normalized, out RaycastHit hit, offset.magnitude, 1))
                 offset = offset.normalized * Mathf.Max(0.35f, hit.distance - 0.12f);
             followCamera.transform.position = Vector3.Lerp(followCamera.transform.position, pivot + offset, blend);
@@ -259,14 +270,14 @@ namespace WindyIslands.Preview
 
         void Swap()
         {
-            bool nextGlider = wings[1 - leader].gameObject.activeSelf;
+            bool nextGlider = wings[1 - leader].Deployed;
             int previous = leader;
             leader = 1 - leader;
             MoveController(Leader.position);
             velocity = Vector3.zero;
             gliding = nextGlider;
             ResetTrail();
-            wings[previous].gameObject.SetActive(false);
+            wings[previous].ResetPack();
             PlayerPrefs.SetInt(SavePrefix + "Leader", leader);
             PlayerPrefs.Save();
         }
@@ -276,6 +287,7 @@ namespace WindyIslands.Preview
             MoveController(checkpoint);
             velocity = Vector3.zero;
             gliding = false;
+            foreach (GliderPack wing in wings) wing.ResetPack();
             Leader.SetPositionAndRotation(checkpoint, Quaternion.identity);
             Companion.SetPositionAndRotation(checkpoint + new Vector3(-1.15f, 0, -1.45f), Quaternion.identity);
             ResetTrail();

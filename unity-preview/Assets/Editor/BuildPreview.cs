@@ -112,6 +112,7 @@ namespace WindyIslands.Preview
             foreach (var index in dynamicMeshes)
                 meshAssets[index] = SaveAsset(meshAssets[index], $"dynamic-mesh-{index:0000}.asset");
 
+            if (adventure) ClearBridgeDecks(document, meshAssets);
             AddScenery(document.objects, meshAssets, materials, groups[0]);
             foreach (var item in document.objects)
             {
@@ -163,25 +164,50 @@ namespace WindyIslands.Preview
             if (!File.Exists(scenePath))
                 throw new InvalidOperationException("Create the comparison scene first.");
             Directory.CreateDirectory("Builds");
-            PlayerSettings.productName = "Приключения · Unity";
-            PlayerSettings.bundleVersion = adventure ? "1.3" : "1.0";
-            PlayerSettings.Android.bundleVersionCode = adventure ? 4 : 1;
+            PlayerSettings.productName = adventure ? "Ветрята" : "Деревня ветров · сцена сравнения";
+            PlayerSettings.bundleVersion = adventure ? VillageAdventure.ReleaseVersion : "1.0";
+            PlayerSettings.Android.bundleVersionCode = adventure ? VillageAdventure.BuildVersionCode : 1;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.windyislands.unitypreview");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
             PlayerSettings.Android.useCustomKeystore = false;
+            PlayerSettings.Android.forceInternetPermission = adventure;
+            if (adventure) ConfigureAndroidSigning();
             if (adventure) SetAdventureAndroidIcon();
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             EditorUserBuildSettings.buildAppBundle = false;
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes = new[] { scenePath },
                 target = BuildTarget.Android,
-                locationPathName = adventure ? "Builds/windy-islands-unity.apk" : "Builds/windy-islands-unity-preview.apk",
+                locationPathName = adventure ? "Builds/vetryata.apk" : "Builds/windy-islands-unity-preview.apk",
                 options = adventure ? BuildOptions.None : BuildOptions.Development
             });
             if (result.summary.result != BuildResult.Succeeded)
                 throw new InvalidOperationException($"Android build ended with {result.summary.result}.");
+        }
+
+        static void ConfigureAndroidSigning()
+        {
+            string path = System.Environment.GetEnvironmentVariable("VETRYATA_ANDROID_KEYSTORE");
+            if (string.IsNullOrEmpty(path)) return;
+
+            string alias = RequiredSigningVariable("VETRYATA_ANDROID_KEY_ALIAS");
+            string storePassword = RequiredSigningVariable("VETRYATA_ANDROID_KEYSTORE_PASSWORD");
+            string keyPassword = RequiredSigningVariable("VETRYATA_ANDROID_KEY_PASSWORD");
+            if (!File.Exists(path)) throw new FileNotFoundException("Android signing keystore is missing.", path);
+            PlayerSettings.Android.useCustomKeystore = true;
+            PlayerSettings.Android.keystoreName = Path.GetFullPath(path);
+            PlayerSettings.Android.keyaliasName = alias;
+            PlayerSettings.Android.keystorePass = storePassword;
+            PlayerSettings.Android.keyaliasPass = keyPassword;
+        }
+
+        static string RequiredSigningVariable(string name)
+        {
+            string value = System.Environment.GetEnvironmentVariable(name);
+            if (string.IsNullOrEmpty(value)) throw new InvalidOperationException($"Missing signing variable {name}.");
+            return value;
         }
 
         static void AddScenery(ObjectData[] objects, Mesh[] meshes, Material[] materials, Transform parent)
