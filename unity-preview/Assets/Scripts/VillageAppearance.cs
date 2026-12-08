@@ -6,8 +6,8 @@ namespace WindyIslands.Preview
 {
     public sealed partial class VillageAdventure
     {
-        public const string ReleaseVersion = "1.0.0";
-        public const int BuildVersionCode = 22;
+        public const string ReleaseVersion = "1.0.1";
+        public const int BuildVersionCode = 23;
         static readonly string[] CoverCostumeNames = { "Авиатор", "Жёлтый дождевик" };
         readonly int[] costume = new int[2];
         int dressing;

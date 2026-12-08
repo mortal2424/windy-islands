@@ -31,7 +31,7 @@ namespace WindyIslands.Preview
             Matrix4x4 previous = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             if (wardrobeOpen) DrawWardrobe(width);
-            else if (paused) DrawMainMenu(width);
+            else if (paused) DrawMainMenu(width, scale);
             else DrawVillageHud(width, scale);
             GUI.matrix = previous;
         }
@@ -43,7 +43,9 @@ namespace WindyIslands.Preview
             GUI.Label(bounds, "Капибара · Mr Supreme (Flap), CC BY 4.0   |   Енот · vibeassets, CC0", credits);
         }
 
-        void DrawMainMenu(float width)
+        static float MainMenuLeft(float safeLeft, float scale) => Mathf.Max(61f, safeLeft / scale + 18f);
+
+        void DrawMainMenu(float width, float scale)
         {
             if (cover) GUI.DrawTexture(new Rect(0, 0, width, 720), cover, ScaleMode.ScaleAndCrop);
             Color previous = GUI.color;
@@ -51,8 +53,9 @@ namespace WindyIslands.Preview
             GUI.DrawTexture(new Rect(0, 0, width, 720), Texture2D.whiteTexture);
             GUI.color = previous;
             float panelHeight = settingsOpen ? 493 : 442;
-            DrawPanel(new Rect(37, 139, 320, panelHeight), panel, 24);
-            GUILayout.BeginArea(new Rect(52, 154, 290, panelHeight - 28));
+            float left = MainMenuLeft(Screen.safeArea.xMin, scale);
+            DrawPanel(new Rect(left, 139, 320, panelHeight), panel, 24);
+            GUILayout.BeginArea(new Rect(left + 15f, 154, 290, panelHeight - 28));
             if (settingsOpen)
             {
                 GUILayout.Label("Настройки", header);
