@@ -95,6 +95,9 @@ func merge(name: String, shape: Mesh, transforms: Array[Transform3D], colors: Pa
 	batch.multimesh = combined
 	batch.material_override = appearance
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ground else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if OS.get_cmdline_user_args().has("--world"):
+		batch.set_meta("export_transforms",transforms)
+		batch.set_meta("export_colors",colors)
 	level.add_child(batch)
 
 func finish() -> void:

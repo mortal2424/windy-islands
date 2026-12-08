@@ -7,3 +7,7 @@
 .vs/
 *.csproj
 *.sln
+/Assets/GeneratedPreview/
+/Assets/GeneratedPreview.meta
+/Assets/GeneratedAdventure/
+/Assets/GeneratedAdventure.meta

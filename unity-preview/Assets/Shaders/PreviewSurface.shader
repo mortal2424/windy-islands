@@ -12,6 +12,7 @@ Shader "Windy Islands/Preview Surface"
         _Frequency ("Frequency", Float) = 1
         _Roughness ("Roughness", Range(0,1)) = 0.86
         _Metal ("Metallic", Range(0,1)) = 0
+        _Glow ("Glow", Float) = 0
         _Features ("Strands, tail, belly, ear", Vector) = (0,0,0,0)
         [HideInInspector] _Cutoff ("Alpha cutoff", Range(0,1)) = 0.48
         [HideInInspector] _AlphaClip ("Alpha clip", Float) = 0
@@ -42,7 +43,7 @@ Shader "Windy Islands/Preview Surface"
             TEXTURE2D(_Detail); SAMPLER(sampler_Detail);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST, _BaseColor, _Cheek, _Mask, _Features;
-                float _Kind, _Face, _Frequency, _Roughness, _Metal, _Cutoff, _AlphaClip, _Cull;
+                float _Kind, _Face, _Frequency, _Roughness, _Metal, _Cutoff, _AlphaClip, _Cull, _Glow;
             CBUFFER_END
 
             struct Attributes
@@ -67,6 +68,14 @@ Shader "Windy Islands/Preview Surface"
             {
                 Interpolators o;
                 VertexPositionInputs positions = GetVertexPositionInputs(v.positionOS.xyz);
+                if (_Kind == 5 || _Kind == 7)
+                {
+                    float bend = pow(saturate(v.uv.y), 1.55);
+                    float wind = sin(_Time.y * 1.4 + positions.positionWS.x * 0.48 - positions.positionWS.z * 0.29);
+                    positions.positionWS.x += wind * bend * 0.083;
+                    positions.positionWS.y += wind * bend * 0.013;
+                    positions.positionCS = TransformWorldToHClip(positions.positionWS);
+                }
                 o.positionCS = positions.positionCS;
                 o.positionWS = positions.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
@@ -110,7 +119,11 @@ Shader "Windy Islands/Preview Surface"
                 float eyeExclusion = smoothstep(0.73,1.45,length((float2(abs(p.x),p.y)-eye)/float2(0.091,0.075)));
                 float mouthExclusion = smoothstep(0.60,1.2,length((p.xy-float2(0,-0.15))/float2(0.17,0.12)));
                 float weight = face*reference.a*eyeExclusion*mouthExclusion*(1-smoothstep(0.33,0.47,abs(p.x)))*(1-smoothstep(0.15,0.31,p.y));
-                return lerp(color,reference.rgb,weight*(raccoon?0.71:0.46));
+                color = lerp(color,reference.rgb,weight*(raccoon?0.58:0.34));
+                float mouthY = (raccoon ? -0.174 : -0.205) + abs(p.x)*0.12;
+                float lip = (1-smoothstep(0.004,0.014,abs(p.y-mouthY))) *
+                    (1-smoothstep(0.12,0.23,abs(p.x))) * smoothstep(0.27,0.42,p.z);
+                return lerp(color, color*0.28, lip*0.76);
             }
 
             half4 FragmentProgram(Interpolators i) : SV_Target
@@ -120,7 +133,7 @@ Shader "Windy Islands/Preview Surface"
                 float3 albedo = _BaseColor.rgb*texel.rgb;
                 float occlusion = 1;
                 float smoothness = 1-_Roughness;
-                float3 emission = 0;
+                float3 emission = _BaseColor.rgb * _Glow * 0.55;
                 if (_Kind == 1)
                 {
                     albedo = Triplanar(i.positionWS*_Frequency,n)*_BaseColor.rgb;
@@ -164,7 +177,44 @@ Shader "Windy Islands/Preview Surface"
                     float3 thread = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv*_Frequency).rgb;
                     albedo = _BaseColor.rgb*(0.61+dot(thread,float3(0.34,0.53,0.13))*0.68);
                 }
-                if (_Kind == 5) clip(texel.a-_Cutoff);
+                if (_Kind == 8 || _Kind == 9)
+                {
+                    float grain = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv*float2(5.5,2.8)).r;
+                    albedo = i.color.rgb*(0.77+grain*0.43);
+                    float3 tangent = SafeNormalize(ddx(i.positionWS));
+                    float3 bitangent = SafeNormalize(ddy(i.positionWS));
+                    n = SafeNormalize(n-tangent*clamp(ddx(grain),-0.18,0.18)*0.39-bitangent*clamp(ddy(grain),-0.18,0.18)*0.39);
+                    float rim = pow(1-saturate(dot(n,GetWorldSpaceNormalizeViewDir(i.positionWS))),3.0);
+                    emission += albedo*(0.07+rim*0.14);
+                    occlusion = lerp(0.86,1,grain);
+                    if (_Kind == 9) albedo *= lerp(0.72,1.12,i.color.a);
+                }
+                if (_Kind == 10)
+                {
+                    albedo = i.color.rgb;
+                    smoothness = 0.72;
+                    emission = albedo * 0.05;
+                }
+                if (_Kind == 5 || _Kind == 7)
+                {
+                    if (_Kind == 5) clip(texel.a-_Cutoff);
+                    float variation = dot(texel.rgb, float3(0.30, 0.56, 0.14));
+                    float3 leaf = _Kind == 5 ? lerp(texel.rgb, variation.xxx, _BaseColor.a) :
+                        lerp(float3(0.57, 0.47, 0.27), float3(1, 0.98, 0.56), saturate(i.uv.y));
+                    albedo = leaf * _BaseColor.rgb;
+                    n *= dot(n, GetWorldSpaceNormalizeViewDir(i.positionWS)) < 0 ? -1 : 1;
+                    occlusion = 0.89;
+                    emission += albedo * 0.072;
+                }
+                if (_Kind == 6)
+                {
+                    float2 waterUv = i.uv * float2(45,12);
+                    float folds = sin(waterUv.x+sin(waterUv.y*3-_Time.y*3.6))*0.5+0.5;
+                    float ripples = sin(waterUv.y*4-_Time.y*9+folds*2)*0.5+0.5;
+                    float foam = smoothstep(0.65,0.99,folds*ripples);
+                    albedo = lerp(_BaseColor.rgb*0.54,float3(0.73,0.91,0.94),foam*0.83+folds*0.13);
+                    emission += albedo*0.22;
+                }
 
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = albedo;
