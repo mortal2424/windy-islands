@@ -415,7 +415,8 @@ namespace WindyIslands.Preview
             }
 
             static void AddClippedGarment(Transform actor, Transform outfit, Vector3[] fit,
-                System.Func<Vector3, float> cutAt, float padding, string name, string meshName, Material material)
+                System.Func<Vector3, float> cutAt, float padding, string name, string meshName, Material material,
+                System.Func<int, float> limbCut = null)
             {
                 var body = actor.GetComponentInChildren<SkinnedMeshRenderer>();
                 var shell = UnityEngine.Object.Instantiate(body.sharedMesh);
@@ -426,10 +427,19 @@ namespace WindyIslands.Preview
                 var uv = new List<Vector2>(shell.uv);
                 var cut = new float[fit.Length];
                 float thickness = shell.bounds.size.y * padding;
+                // UV islands and hard shading edges can duplicate a vertex with different normals.
+                // Use one extrusion direction at each seam so adjacent pieces stay sewn together.
+                var seamNormals = new Dictionary<Vector3, Vector3>();
+                for (int i = 0; i < vertices.Count; i++)
+                {
+                    Vector3 position = vertices[i];
+                    seamNormals.TryGetValue(position, out Vector3 sum);
+                    seamNormals[position] = sum + normals[i];
+                }
                 for (int i = 0; i < fit.Length; i++)
                 {
-                    vertices[i] += normals[i] * thickness;
-                    cut[i] = cutAt(fit[i]);
+                    vertices[i] += seamNormals[vertices[i]].normalized * thickness;
+                    cut[i] = Mathf.Min(cutAt(fit[i]), limbCut?.Invoke(i) ?? float.PositiveInfinity);
                 }
 
                 var garmentFaces = new List<int>();

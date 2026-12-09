@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace WindyIslands.Preview
@@ -33,6 +34,43 @@ namespace WindyIslands.Preview
 
         static partial class CoverOutfits
         {
+            // Below the armpits the forelegs and belly overlap in X and Y, but belong to
+            // separate mesh islands. Walk from each paw up to the armpit across welded UV seams.
+            static bool[] CapybaraLowerArms(Mesh mesh)
+            {
+                var vertices = mesh.vertices;
+                var faces = mesh.triangles;
+                var neighbors = new Dictionary<Vector3, List<int>>();
+                var pending = new Queue<Vector3>();
+                var visited = new HashSet<Vector3>();
+                var arm = new bool[vertices.Length];
+                for (int i = 0; i < faces.Length; i++)
+                {
+                    int from = faces[i], to = faces[i - i % 3 + (i + 1) % 3];
+                    Vector3 p = vertices[from];
+                    if (p.y >= .735f || vertices[to].y >= .735f) continue;
+                    if (!neighbors.TryGetValue(p, out var edges))
+                        neighbors[p] = edges = new List<int>();
+                    edges.Add(to);
+                    if (!neighbors.TryGetValue(vertices[to], out var reverse))
+                        neighbors[vertices[to]] = reverse = new List<int>();
+                    reverse.Add(from);
+                    if (p.y < .50f && p.y > .38f && Mathf.Abs(p.x) > .40f && visited.Add(p))
+                        pending.Enqueue(p);
+                }
+                while (pending.Count > 0)
+                {
+                    var p = pending.Dequeue();
+                    if (!neighbors.TryGetValue(p, out var edges)) continue;
+                    foreach (int index in edges)
+                    {
+                        if (visited.Add(vertices[index])) pending.Enqueue(vertices[index]);
+                    }
+                }
+                for (int i = 0; i < vertices.Length; i++) arm[i] = visited.Contains(vertices[i]);
+                return arm;
+            }
+
             public static Transform[] BuildRewards(Transform[] actors)
             {
                 var roots = new Transform[6];
@@ -46,6 +84,7 @@ namespace WindyIslands.Preview
                 var red = Fabric("reward-berry",new Color32(179,60,54,255));
                 var amber = Fabric("reward-amber",new Color32(255,177,56,255),smoothness:.65f);
                 var silver = Fabric("reward-silver",new Color32(210,216,219,255),.35f,.45f);
+                var lowerArms = CapybaraLowerArms(actors[1].GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh);
                 for (int i = 0; i < roots.Length; i++)
                 {
                     bool cap = i % 2 == 1;
@@ -58,25 +97,41 @@ namespace WindyIslands.Preview
                     BodySurface skin = BoundSurface(actor);
                     float h = 0;
                     foreach (var point in skin.Points) h = Mathf.Max(h,point.y);
-                    float collar = cap ? .645f : .72f;
-                    float waist = cap ? .32f : .36f;
-                    var cloth = Fabric("reward-cloth-" + i,colors[i],grain:WovenGrain,repeats:4);
+                    float collar = cap ? .687f : .738f;
+                    float waist = cap ? .294f : .327f;
+                    var cloth = Fabric("reward-cloth-" + i, colors[i], grain: WovenGrain, repeats: 4);
                     float Cut(Vector3 p)
                     {
-                        float y = p.y/h, x = Mathf.Abs(p.x)/h;
+                        float y = p.y / h, x = Mathf.Abs(p.x) / h;
+                        float shoulder = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.07f, .20f, x));
+                        float neckline = collar + .038f * shoulder;
                         if (i == 5)
                         {
-                            // Jeans join the bib at the waist. The upper back has two narrow straps.
-                            float bib = p.z > .01f ? .143f - x : .026f - Mathf.Abs(x-.095f);
-                            return h * Mathf.Min(y-.15f, collar-y, Mathf.Max(.42f-y,bib), .235f-x);
+                            // Continuous shoulder straps join the front bib to the raised back panel.
+                            float strap = .043f - Mathf.Abs(x - .128f);
+                            float panelTop = p.z >= 0 ? .605f : .565f;
+                            float bib = Mathf.Min(panelTop - y, .195f - x);
+                            float sides = Mathf.Max(.445f - y, Mathf.Max(bib, strap));
+                            return h * Mathf.Min(y - .132f, neckline - y, sides);
                         }
-                        float armhole = i == 1 || i == 3
-                            ? Mathf.Lerp(.215f,.153f,Mathf.InverseLerp(.45f,.65f,y)) - x : 1f;
-                        float neckDip = Mathf.Max(0,1 - x/.13f) * (i == 3 ? .082f : .035f);
-                        return h * Mathf.Min(y-waist, collar - neckDip + .032f*Mathf.Min(1,x/.18f)-y, armhole,
-                            (p.z + (cap ? .40f : .09f))/h);
+                        if (cap)
+                        {
+                            float frontDip = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.015f, .13f, p.z / h))
+                                * Mathf.Clamp01(1 - x / .14f) * (i == 3 ? .05f : .023f);
+                            return h * Mathf.Min(y - waist, neckline - frontDip - y);
+                        }
+                        // Follow the rounded back up to the neck. Reserve a tail opening only at the hem.
+                        float back = Mathf.Lerp(-.145f, -.28f, Mathf.InverseLerp(.33f, .47f, y));
+                        return h * Mathf.Min(y - waist, neckline - y, p.z / h - back);
                     }
-                    AddClippedGarment(actor,root,skin.Points,Cut,.009f,"Fitted cloth","Reward cloth "+i+".asset",cloth);
+                    float Cuff(int index)
+                    {
+                        if (cap && lowerArms[index])
+                            return i == 5 ? -h : skin.Points[index].y - .49f * h;
+                        return float.PositiveInfinity;
+                    }
+                    AddClippedGarment(actor, root, skin.Points, Cut, .009f, "Fitted cloth",
+                        "Reward cloth " + i + ".asset", cloth, Cuff);
 
                     Vector3 Front(float x,float y,float lift=.015f) =>
                         new Vector3(x*h,y*h,skin.Front(x*h,y*h,cap ? .18f : .26f)+lift);
