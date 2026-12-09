@@ -15,6 +15,41 @@ namespace WindyIslands.Preview
                 AddSketchfabCapybara(capybara);
             }
 
+            // Extract fine relief from the original markings, suppressing large colour boundaries.
+            static void AddFurRelief(Material material, Texture2D albedo, string species)
+            {
+                var source = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+                source.LoadImage(System.IO.File.ReadAllBytes(AssetDatabase.GetAssetPath(albedo)));
+                int w = source.width, h = source.height;
+                Color32[] pixels = source.GetPixels32();
+                var height = new byte[pixels.Length];
+                for (int i = 0; i < pixels.Length; i++)
+                    height[i] = (byte)((54 * pixels[i].r + 183 * pixels[i].g + 19 * pixels[i].b) >> 8);
+                for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    float dx = height[y * w + Mathf.Max(0, x - 1)] - height[y * w + Mathf.Min(w - 1, x + 1)];
+                    float dy = height[Mathf.Max(0, y - 1) * w + x] - height[Mathf.Min(h - 1, y + 1) * w + x];
+                    Vector3 n = new Vector3(Mathf.Clamp(dx / 48f, -.7f, .7f), Mathf.Clamp(dy / 48f, -.7f, .7f), 1f).normalized;
+                    pixels[i] = new Color(.5f + .5f * n.x, .5f + .5f * n.y, .5f + .5f * n.z);
+                }
+                source.SetPixels32(pixels);
+                source.Apply();
+                string path = generated + "/Fur relief " + species + ".png";
+                System.IO.File.WriteAllBytes(path, source.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(source);
+                AssetDatabase.ImportAsset(path);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.maxTextureSize = 1024;
+                importer.mipmapEnabled = true;
+                importer.SaveAndReimport();
+                material.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(path));
+                material.SetFloat("_BumpScale", .78f);
+                material.EnableKeyword("_NORMALMAP");
+            }
+
             static void AddGentleman(Transform actor)
             {
                 const string path = "Assets/AdventureAnimals/raccoon-gentleman.glb";
@@ -37,7 +72,8 @@ namespace WindyIslands.Preview
                     throw new InvalidOperationException("The raccoon material has no base-color texture.");
                 var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 material.SetTexture("_BaseMap", albedo);
-                material.SetFloat("_Smoothness", .3f);
+                material.SetFloat("_Smoothness", .26f);
+                AddFurRelief(material, albedo, "raccoon");
                 skin.sharedMaterial = SaveAsset(material, "Animal-raccoon-fur.mat");
                 skin.sharedMesh = SaveAsset(SmoothRaccoonClothingGeometry(skin.sharedMesh), "Animal-raccoon-fur.asset");
                 EditorUtility.SetDirty(skin.sharedMesh);
@@ -123,6 +159,7 @@ namespace WindyIslands.Preview
                 }
                 mesh.bindposes = Array.ConvertAll(bones, bone => bone.worldToLocalMatrix * model.localToWorldMatrix);
                 mesh.boneWeights = weights;
+                mesh.RecalculateTangents();
                 var skin = model.gameObject.AddComponent<SkinnedMeshRenderer>();
                 skin.bones = bones;
                 skin.rootBone = model;
@@ -132,7 +169,8 @@ namespace WindyIslands.Preview
 
                 var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 material.SetTexture("_BaseMap", albedo);
-                material.SetFloat("_Smoothness", .20f);
+                material.SetFloat("_Smoothness", .23f);
+                AddFurRelief(material, albedo, "capybara");
                 skin.sharedMaterial = SaveAsset(material, "Animal-Sketchfab-capybara.mat");
                 var motion = actor.gameObject.AddComponent<UprightAnimal>();
                 motion.Configure(torso, head, armL, armR, legL, legR, null, relaxedArmRoll: -7);
@@ -222,6 +260,7 @@ namespace WindyIslands.Preview
                     newNormals[i] = Vector3.Lerp(smoothNormals[welded[i]].normalized, normal[i], preserve).normalized;
                 }
                 mesh.normals = newNormals;
+                mesh.RecalculateTangents();
                 mesh.RecalculateBounds();
                 return mesh;
             }

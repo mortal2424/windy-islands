@@ -22,7 +22,7 @@ namespace WindyIslands.Preview
         static readonly Color Amber = new Color32(255, 183, 61, 255);
         static readonly Color Breeze = new Color32(91, 224, 221, 255);
 
-        static Transform WindShape(Transform parent, string name, PrimitiveType type, Vector3 at, Vector3 size, Color color)
+        Transform WindShape(Transform parent, string name, PrimitiveType type, Vector3 at, Vector3 size, Color color)
         {
             var piece = GameObject.CreatePrimitive(type);
             var collider = piece.GetComponent<Collider>();
@@ -33,13 +33,14 @@ namespace WindyIslands.Preview
             piece.transform.localPosition = at;
             piece.transform.localScale = size;
             var props = new MaterialPropertyBlock();
-            props.SetColor("_Color", color);
+            var renderer = piece.GetComponent<Renderer>();
+            renderer.sharedMaterial = windSurface;
             props.SetColor("_BaseColor", color);
-            piece.GetComponent<Renderer>().SetPropertyBlock(props);
+            renderer.SetPropertyBlock(props);
             return piece.transform;
         }
 
-        static Transform WindRing(string name, float radius, Color color)
+        Transform WindRing(string name, float radius, Color color)
         {
             var root = WindShape(null, name, PrimitiveType.Cube, Vector3.zero, Vector3.one, color);
             var filter = root.GetComponent<MeshFilter>();
@@ -63,7 +64,30 @@ namespace WindyIslands.Preview
         {
             knotsFreed = Mathf.Clamp(PlayerPrefs.GetInt(SavePrefix + "WindKnots"), 0, KnotSites.Length);
             hoopMask = PlayerPrefs.GetInt(SavePrefix + "FlightHoops") & 7;
-            windKnot = WindRing("Узел шквала", .64f, Breeze);
+            windKnot = WindShape(null, "Узел шквала", PrimitiveType.Cube, Vector3.zero, Vector3.one, Breeze);
+            // Two tapering ribbons twist around the trapped current beneath the raven.
+            const int steps = 28;
+            var vertices = new Vector3[(steps + 1) * 4];
+            var faces = new int[steps * 12];
+            for (int strand = 0; strand < 2; strand++)
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                float angle = 2.5f * Mathf.PI * t + strand * Mathf.PI;
+                float envelope = Mathf.Sin(Mathf.PI * t);
+                var radial = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                Vector3 center = radial * (.08f + .30f * envelope) + Vector3.up * (t - .5f);
+                int v = 2 * (strand * (steps + 1) + i);
+                vertices[v] = center;
+                vertices[v + 1] = center + Vector3.up * (.015f + .115f * envelope);
+                if (i == steps) continue;
+                int k = 6 * (strand * steps + i);
+                faces[k] = v; faces[k + 1] = v + 1; faces[k + 2] = v + 2;
+                faces[k + 3] = v + 1; faces[k + 4] = v + 3; faces[k + 5] = v + 2;
+            }
+            var current = new Mesh { name = "Ленты ветра", vertices = vertices, triangles = faces };
+            current.RecalculateNormals();
+            windKnot.GetComponent<MeshFilter>().sharedMesh = current;
             squall = new GameObject("Шквал · хранитель ветров").transform;
             WindShape(squall, "Перья", PrimitiveType.Sphere, Vector3.zero, new Vector3(.64f,.67f,.95f), Storm);
             WindShape(squall, "Голова", PrimitiveType.Sphere, new Vector3(0,.35f,.28f), Vector3.one * .54f, Storm);
@@ -76,6 +100,13 @@ namespace WindyIslands.Preview
                 joint.SetParent(squall, false);
                 joint.localPosition = Vector3.right * side * .24f;
                 ravenWings[i] = joint;
+                for (int feather = 0; feather < 3; feather++)
+                {
+                    var tip = WindShape(joint, "Маховое перо", PrimitiveType.Sphere,
+                        new Vector3(side * (.61f + .035f * feather), -.018f, -.20f + .12f * feather),
+                        new Vector3(.44f, .067f, .15f), Storm);
+                    tip.localRotation = Quaternion.Euler(0, side * (22 - 8 * feather), 0);
+                }
                 WindShape(joint, "Крыло", PrimitiveType.Sphere, Vector3.right * side * .34f, new Vector3(.88f,.13f,.52f), Storm);
             }
             pulseWave = WindRing("Порыв", 1, Breeze);
@@ -84,7 +115,7 @@ namespace WindyIslands.Preview
             for (int i = 0; i < flightHoops.Length; i++)
             {
                 flightHoops[i] = WindRing("Воздушная почта " + (i + 1), 1.15f, Amber);
-                flightHoops[i].position = new Vector3(-2 + i * 2, 2.6f + i * .65f, -9 + i * 4);
+                flightHoops[i].position = new Vector3(-12f, 2.6f + i * .65f, -3f + i * 4f);
                 flightHoops[i].gameObject.SetActive((hoopMask & (1 << i)) == 0);
             }
             squallWave = WindRing("Вихрь Шквала", 1, Amber);

@@ -67,6 +67,7 @@ namespace WindyIslands.Preview
                 public void BuildDistrict()
                 {
                     BuildLand();
+                    BuildPostalCorner();
                     Bridge(new Vector3(43.2f, 0, -3), new Vector3(51.9f, 0, -3));
                     var street = Child(landmarks, "Луговая улица");
                     Path(street, 50, -3, 61, -3, 2.42f);
@@ -108,6 +109,43 @@ namespace WindyIslands.Preview
                     Physics.SyncTransforms();
                     for (float x = 43.25f; x < 54f; x += .25f)
                         Ground(x, -3f);
+                }
+
+                void BuildPostalCorner()
+                {
+                    var post = Child(root, "Деревенская почта");
+                    post.position = Ground(-2.65f, -8.6f);
+                    Box(post, new Vector3(0,.43f,0), new Vector3(.16f,.86f,.17f), wood);
+                    Box(post, new Vector3(0,1.05f,0), new Vector3(.59f,.48f,.42f), teal);
+                    Box(post, new Vector3(0,1.32f,0), new Vector3(.72f,.09f,.55f), clay, Quaternion.Euler(-9,0,0));
+                    Box(post, new Vector3(0,1.18f,-.217f), new Vector3(.37f,.041f,.025f), black);
+                    Box(post, new Vector3(0,1.01f,-.22f), new Vector3(.25f,.15f,.026f), cream);
+                    foreach (int side in new[] {-1,1})
+                        Rod(post, new Vector3(side*.12f,1.075f,-.238f), new Vector3(0,1f,-.238f), .009f, rust);
+                    Finish(post);
+                    foreach (Vector2 anchor in new[] { new Vector2(-2.8f,-9.5f), new Vector2(3.7f,-10f),
+                                 new Vector2(-11.5f,-4.5f), new Vector2(58f,-4.5f), new Vector2(64f,3.7f) })
+                    {
+                        var bed = Child(root, "Цветник с шалфеем");
+                        bed.position = Ground(anchor.x, anchor.y);
+                        Box(bed, Vector3.up * .08f, new Vector3(1.26f,.16f,.49f), wood);
+                        Box(bed, Vector3.up * .16f, new Vector3(1.13f,.03f,.39f), bark);
+                        for (int i = 0; i < 9; i++)
+                        {
+                            float x = (i - 4) * .123f;
+                            float z = .094f * Mathf.Sin(4.3f * i);
+                            Vector3 basePoint = new Vector3(x,.17f,z);
+                            Vector3 tip = basePoint + new Vector3(.035f * Mathf.Cos(i), .21f + .15f * Mathf.Abs(Mathf.Sin(i)), .018f);
+                            Rod(bed, basePoint, tip, .012f, leaves);
+                            for (int side = -1; side <= 1; side += 2)
+                                Ball(bed, Vector3.Lerp(basePoint,tip,.34f) + Vector3.right * side * .035f,
+                                    new Vector3(.048f,.14f,.038f), leafLight, Quaternion.Euler(0,0,-side*38));
+                            for (int bud = 0; bud < 3; bud++)
+                                Ball(bed, tip + Vector3.up * bud * .034f, Vector3.one * (.073f - bud * .012f),
+                                    i % 3 == 0 ? white : petal);
+                        }
+                        Finish(bed);
+                    }
                 }
 
                 void BuildLand()

@@ -22,6 +22,7 @@ namespace WindyIslands.Preview
         [SerializeField] AudioSource reward;
         [SerializeField] Vector3 start;
         [SerializeField] Camera followCamera;
+        [SerializeField] Material windSurface;
 
         struct Footstep
         {
@@ -63,7 +64,7 @@ namespace WindyIslands.Preview
         string notice = "";
 
         public void Configure(Transform[] models, GliderPack[] gliders, Transform[] goals, Transform[] costumes, VillageResident[] villageResidents,
-            Transform sails, Light lighthouse, AudioSource soundtrack, AudioSource chime, Camera camera, Vector3 spawn)
+            Transform sails, Light lighthouse, AudioSource soundtrack, AudioSource chime, Camera camera, Vector3 spawn, Material windMaterial)
         {
             animals = models;
             wings = gliders;
@@ -75,6 +76,7 @@ namespace WindyIslands.Preview
             music = soundtrack;
             reward = chime;
             followCamera = camera;
+            windSurface = windMaterial;
             start = spawn;
         }
 

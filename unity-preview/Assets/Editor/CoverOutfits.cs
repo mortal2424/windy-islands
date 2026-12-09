@@ -22,10 +22,55 @@ namespace WindyIslands.Preview
                 var brass = Fabric("cover-brass", new Color32(203, 130, 54, 255), metal: .56f, smoothness: .48f);
                 var lens = Fabric("cover-blue-lens", new Color32(34, 67, 91, 255), metal: .25f, smoothness: .76f);
                 var lensGlint = Fabric("cover-lens-highlight", new Color32(176, 220, 231, 255), smoothness: .7f);
+                var whisker = Fabric("muzzle-whiskers", new Color32(178, 157, 131, 255), smoothness: .25f);
+                AddWhiskers(raccoon, whisker, .20f);
+                AddWhiskers(capybara, whisker, .16f);
                 return new[] {
                     Aviator(raccoon, gold, deepGold, leather, brass, lens, lensGlint, out aviatorPack),
                     Raincoat(capybara, rainYellow, rainEdge, leather)
                 };
+            }
+
+            static void AddWhiskers(Transform actor, Material material, float length)
+            {
+                BodySurface surface = BoundSurface(actor);
+                float height = 0;
+                foreach (Vector3 point in surface.Points) height = Mathf.Max(height, point.y);
+                Vector3 nose = new Vector3(0, 0, float.NegativeInfinity);
+                foreach (Vector3 point in surface.Points)
+                    if (point.y > height * .66f && point.y < height * .92f && Mathf.Abs(point.x) < .07f && point.z > nose.z)
+                        nose = point;
+                if (float.IsNegativeInfinity(nose.z))
+                    throw new System.InvalidOperationException("Cannot fit whiskers to " + actor.name);
+
+                var points = new List<Vector3>();
+                var faces = new List<int>();
+                for (int side = -1; side <= 1; side += 2)
+                for (int hair = 0; hair < 4; hair++)
+                {
+                    float x = (.045f + hair * .009f) * side;
+                    float y = nose.y - .018f + hair * .006f;
+                    Vector3 root = new Vector3(x, y, surface.Front(x, y, nose.z) - .002f);
+                    int first = points.Count;
+                    for (int row = 0; row < 6; row++)
+                    {
+                        float t = row / 5f;
+                        Vector3 center = root + new Vector3(side * length * t,
+                            (.055f - .025f * hair) * t - .025f * t * t, (.09f - .021f * hair) * t - .14f * t * t);
+                        float radius = Mathf.Lerp(.0036f, .00065f, t);
+                        for (int edge = 0; edge < 4; edge++)
+                        {
+                            float angle = edge * Mathf.PI / 2;
+                            points.Add(center + new Vector3(0, Mathf.Cos(angle), Mathf.Sin(angle)) * radius);
+                            if (row == 5) continue;
+                            int a = first + row * 4 + edge, b = first + row * 4 + (edge + 1) % 4;
+                            if (side < 0) (a,b) = (b,a);
+                            faces.AddRange(new[] {a,b,a+4,b,b+4,a+4});
+                        }
+                    }
+                }
+                var head = actor.GetComponent<UprightAnimal>().HeadJoint;
+                AddMesh(actor, head, "Muzzle whiskers", MeshOf(points.ToArray(), new Vector2[points.Count], faces.ToArray()), material);
             }
 
             public static GliderPack AddGliderPack(Transform actor, Transform wing, Transform stowed, float mountY)
