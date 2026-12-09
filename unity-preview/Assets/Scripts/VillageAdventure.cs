@@ -22,7 +22,6 @@ namespace WindyIslands.Preview
         [SerializeField] AudioSource reward;
         [SerializeField] Vector3 start;
         [SerializeField] Camera followCamera;
-        [SerializeField] Material windSurface;
 
         struct Footstep
         {
@@ -64,7 +63,7 @@ namespace WindyIslands.Preview
         string notice = "";
 
         public void Configure(Transform[] models, GliderPack[] gliders, Transform[] goals, Transform[] costumes, VillageResident[] villageResidents,
-            Transform sails, Light lighthouse, AudioSource soundtrack, AudioSource chime, Camera camera, Vector3 spawn, Material windMaterial)
+            Transform sails, Light lighthouse, AudioSource soundtrack, AudioSource chime, Camera camera, Vector3 spawn)
         {
             animals = models;
             wings = gliders;
@@ -76,7 +75,6 @@ namespace WindyIslands.Preview
             music = soundtrack;
             reward = chime;
             followCamera = camera;
-            windSurface = windMaterial;
             start = spawn;
         }
 
@@ -110,7 +108,7 @@ namespace WindyIslands.Preview
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointY", beaconLit ? unlocked.y : start.y),
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointZ", beaconLit ? unlocked.z : start.z));
             CreateWindChapter();
-            Respawn();
+            Respawn(start);
             PlaceCamera(1f);
             SetPaused(true);
             StartCoroutine(CheckUnityUpdate());
@@ -193,7 +191,7 @@ namespace WindyIslands.Preview
                 Leader.rotation = Quaternion.Slerp(Leader.rotation, Quaternion.LookRotation(direction), dt * 13f);
 
             if (transform.position.y < -9f)
-                Respawn();
+                Respawn(checkpoint);
             Leader.position = transform.position;
             wings[leader].SetDeployed(gliding);
             Vector3 previousCompanion = Companion.position;
@@ -370,14 +368,14 @@ namespace WindyIslands.Preview
             PlayerPrefs.Save();
         }
 
-        void Respawn()
+        void Respawn(Vector3 destination)
         {
-            MoveController(checkpoint);
+            MoveController(destination);
             velocity = Vector3.zero;
             gliding = false;
             foreach (GliderPack wing in wings) wing.ResetPack();
-            Leader.SetPositionAndRotation(checkpoint, Quaternion.identity);
-            Companion.SetPositionAndRotation(checkpoint + new Vector3(-1.15f, 0, -1.45f), Quaternion.identity);
+            Leader.SetPositionAndRotation(destination, Quaternion.identity);
+            Companion.SetPositionAndRotation(destination + new Vector3(-1.15f, 0, -1.45f), Quaternion.identity);
             ResetTrail();
         }
 

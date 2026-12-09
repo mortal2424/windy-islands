@@ -175,9 +175,10 @@ namespace WindyIslands.Preview
             reward.clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/AdventureAudio/chime.ogg");
             reward.playOnAwake = false;
             camera.gameObject.AddComponent<AudioListener>();
-            var windSurface = SaveAsset(new Material(Shader.Find("Windy Islands/Preview Surface")), "Chapter wind.mat");
-            player.AddComponent<VillageAdventure>().Configure(actors, gliders, tokens.ToArray(), coverOutfits, residents, mill,
-                beacon, music, reward, camera, Vector(document.spawn), windSurface);
+            var adventure = player.AddComponent<VillageAdventure>();
+            BuildChapterArt(adventure);
+            adventure.Configure(actors, gliders, tokens.ToArray(), coverOutfits, residents, mill,
+                beacon, music, reward, camera, Vector(document.spawn));
         }
     }
 }

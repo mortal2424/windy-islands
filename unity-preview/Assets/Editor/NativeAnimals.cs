@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
@@ -52,7 +51,7 @@ namespace WindyIslands.Preview
 
             static void AddGentleman(Transform actor)
             {
-                const string path = "Assets/AdventureAnimals/raccoon-gentleman.glb";
+                const string path = "Assets/AdventureAnimals/raccoon-natural.glb";
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (!prefab)
                     throw new InvalidOperationException($"Could not import {path}.");
@@ -67,7 +66,7 @@ namespace WindyIslands.Preview
                 foreach (Animation animation in model.GetComponentsInChildren<Animation>(true))
                     animation.enabled = false;
 
-                var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AdventureAnimals/raccoon-fur-albedo.jpg");
+                var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/AdventureAnimals/raccoon-natural-coat.jpg");
                 if (!albedo)
                     throw new InvalidOperationException("The raccoon material has no base-color texture.");
                 var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
@@ -75,8 +74,9 @@ namespace WindyIslands.Preview
                 material.SetFloat("_Smoothness", .26f);
                 AddFurRelief(material, albedo, "raccoon");
                 skin.sharedMaterial = SaveAsset(material, "Animal-raccoon-fur.mat");
-                skin.sharedMesh = SaveAsset(SmoothRaccoonClothingGeometry(skin.sharedMesh), "Animal-raccoon-fur.asset");
-                EditorUtility.SetDirty(skin.sharedMesh);
+                var bareBody = UnityEngine.Object.Instantiate(skin.sharedMesh);
+                bareBody.RecalculateTangents();
+                skin.sharedMesh = SaveAsset(bareBody, "Animal-raccoon-fur.asset");
 
                 Transform Bone(string name) => Array.Find(skin.bones, joint => joint && joint.name == name)
                     ?? throw new InvalidOperationException($"The raccoon rig is missing bone {name}.");
@@ -184,85 +184,6 @@ namespace WindyIslands.Preview
                     joint.position = model.TransformPoint(position);
                     return joint;
                 }
-            }
-
-            static Mesh SmoothRaccoonClothingGeometry(Mesh source)
-            {
-                var mesh = UnityEngine.Object.Instantiate(source);
-                var vertices = mesh.vertices;
-                var normal = mesh.normals;
-                var map = new Dictionary<Vector3Int, int>();
-                var points = new List<Vector3>();
-                var welded = new int[vertices.Length];
-                for (int i = 0; i < vertices.Length; i++)
-                {
-                    Vector3Int key = Vector3Int.RoundToInt(vertices[i] * 100000);
-                    if (!map.TryGetValue(key, out int index))
-                    {
-                        index = points.Count;
-                        map.Add(key, index);
-                        points.Add(vertices[i]);
-                    }
-                    welded[i] = index;
-                }
-
-                var neighbors = new HashSet<int>[points.Count];
-                for (int i = 0; i < neighbors.Length; i++) neighbors[i] = new HashSet<int>();
-                var triangles = mesh.triangles;
-                for (int i = 0; i < triangles.Length; i += 3)
-                {
-                    int first = welded[triangles[i]], second = welded[triangles[i + 1]], third = welded[triangles[i + 2]];
-                    neighbors[first].Add(second); neighbors[first].Add(third);
-                    neighbors[second].Add(first); neighbors[second].Add(third);
-                    neighbors[third].Add(first); neighbors[third].Add(second);
-                }
-
-                var initial = points.ToArray();
-                var current = points.ToArray();
-                var next = new Vector3[current.Length];
-                for (int pass = 0; pass < 18; pass++)
-                {
-                    for (int i = 0; i < current.Length; i++)
-                    {
-                        Vector3 point = initial[i];
-                        float head = Blend(1.045f, 1.145f, point.y);
-                        float tail = (1 - Blend(-.27f, -.16f, point.z)) * (1 - Blend(.39f, .59f, point.y));
-                        float clothing = (1 - Mathf.Max(head, tail)) * Blend(.015f, .09f, point.y);
-                        Vector3 center = Vector3.zero;
-                        foreach (int neighbor in neighbors[i]) center += current[neighbor];
-                        next[i] = neighbors[i].Count == 0 ? current[i] : Vector3.LerpUnclamped(current[i],
-                            center / neighbors[i].Count, clothing * (pass % 2 == 0 ? .57f : -.44f));
-                    }
-                    (current, next) = (next, current);
-                }
-
-                for (int i = 0; i < vertices.Length; i++)
-                {
-                    Vector3 point = current[welded[i]];
-                    float chest = Blend(.47f, .59f, point.y) * (1 - Blend(1.055f, 1.155f, point.y))
-                        * (1 - Blend(.22f, .35f, Mathf.Abs(point.x))) * Blend(.22f, .32f, point.z);
-                    float side = Mathf.Clamp01(Mathf.Abs(point.x) / .33f);
-                    float chestSurface = .14f + .235f * Mathf.Sqrt(1 - side * side);
-                    point.z = Mathf.Lerp(point.z, Mathf.Min(point.z, chestSurface), chest * .89f);
-                    float hem = Blend(.40f, .49f, point.y) * (1 - Blend(.54f, .72f, point.y))
-                        * (1 - Blend(.30f, .38f, Mathf.Abs(point.x))) * Blend(-.16f, .03f, point.z);
-                    point.x = Mathf.Lerp(point.x, Mathf.Clamp(point.x, -.255f, .255f), hem * .78f);
-                    vertices[i] = point;
-                }
-                mesh.vertices = vertices;
-                mesh.RecalculateNormals();
-                var newNormals = mesh.normals;
-                var smoothNormals = new Vector3[points.Count];
-                for (int i = 0; i < newNormals.Length; i++) smoothNormals[welded[i]] += newNormals[i];
-                for (int i = 0; i < newNormals.Length; i++)
-                {
-                    float preserve = Blend(1.055f, 1.15f, vertices[i].y);
-                    newNormals[i] = Vector3.Lerp(smoothNormals[welded[i]].normalized, normal[i], preserve).normalized;
-                }
-                mesh.normals = newNormals;
-                mesh.RecalculateTangents();
-                mesh.RecalculateBounds();
-                return mesh;
             }
 
             static void AlignFeet(Transform actor, Transform model, SkinnedMeshRenderer skin,
