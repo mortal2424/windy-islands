@@ -6,8 +6,8 @@ namespace WindyIslands.Preview
 {
     public sealed partial class VillageAdventure
     {
-        public const string ReleaseVersion = "1.0.1";
-        public const int BuildVersionCode = 23;
+        public const string ReleaseVersion = "1.1.0";
+        public const int BuildVersionCode = 24;
         static readonly string[] CoverCostumeNames = { "Авиатор", "Жёлтый дождевик" };
         readonly int[] costume = new int[2];
         int dressing;
@@ -119,8 +119,8 @@ namespace WindyIslands.Preview
             foreach (TextMesh sign in venueSigns)
                 sign.gameObject.SetActive(true);
             followCamera.fieldOfView = playFieldOfView;
-            stick = Vector2.zero;
-            moveFinger = lookFinger = -1;
+            ResetTouch();
+            jumpRequested = glideRequested = pulseRequested = false;
             if (!paused)
                 PlaceCamera(1f);
         }

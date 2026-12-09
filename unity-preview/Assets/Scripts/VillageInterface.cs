@@ -23,6 +23,9 @@ namespace WindyIslands.Preview
         static Vector2 JumpPosition(float width) => new Vector2(width - 74, 645);
         static Vector2 GlidePosition(float width) => new Vector2(width - 181, 645);
 
+        static Rect PulseRect(float width) => new Rect(width - 120, 505, 92, 56);
+        static Rect LiftRect(float width, bool up) => new Rect(width - 250, up ? 436 : 505, 112, 56);
+
         void OnGUI()
         {
             if (header == null) CreateInterface();
@@ -76,12 +79,15 @@ namespace WindyIslands.Preview
             else
             {
                 GUILayout.Label("Ветрята", header);
-                GUILayout.Label("Деревня ветров", subtitle);
-                GUILayout.Space(12);
+                GUILayout.Label("Глава 1 · Три узла Шквала", subtitle);
+                GUILayout.Label("Спасая гнездо от бури, ворон Шквал связал ветер. Распутай три узла и верни свет маяку.", label);
+                GUILayout.Space(6);
                 if (MenuButton(played ? "Продолжить" : "Играть", true, 0)) ResumeAdventure();
                 if (MenuButton("Настройки", false, 1)) OpenSettings(true);
                 if (MenuButton(updateLabel, false, 2)) RequestUpdate();
-                GUILayout.Label("START · меню во время игры", label);
+                int letters = (hoopMask & 1) + ((hoopMask >> 1) & 1) + ((hoopMask >> 2) & 1);
+                GUILayout.Label($"Воздушная почта · {letters}/3", subtitle);
+                GUILayout.Label("Пролети через золотые обручи и собери письма.", label);
             }
             GUILayout.EndArea();
             if (!played && !settingsOpen) DrawModelCredits(width);
@@ -95,7 +101,9 @@ namespace WindyIslands.Preview
             string status = Time.time < noticeUntil ? notice : compass && bells == 6 ? "Компас найден · Все 6 колокольчиков" :
                 compass ? $"Компас найден · Колокольчики {bells} / 6" :
                 bells > 0 ? $"Колокольчики {bells} / 6 · Тайник у водопада" : "Найди 6 колокольчиков · RB / Tab — смена героя";
-            GUI.Label(new Rect(32, 18, 365, 28), goal, label);
+            GUI.Label(new Rect(32, 18, 365, 28), ChapterGoal(goal), label);
+            if (Time.time >= noticeUntil && knotsFreed < KnotSites.Length)
+                status = "Шквал связал ветер. Подойди и нажми «Порыв».";
             GUI.Label(new Rect(32, 45, 365, 21), status, subtitle);
 
             for (int species = 0; species < portraits.Length; species++)
@@ -116,6 +124,12 @@ namespace WindyIslands.Preview
             }
             if (GUI.Button(new Rect(width - 114, 14, 102, 62), "Меню", standardButton)) SetPaused(true);
             DrawResidentGreeting();
+            if (GUI.Button(PulseRect(width), "Порыв", orangeButton) && !Application.isMobilePlatform) pulseRequested = true;
+            if (gliding)
+            {
+                GUI.Box(LiftRect(width, true), "Выше", altitudeInput > 0 ? orangeButton : standardButton);
+                GUI.Box(LiftRect(width, false), "Ниже", altitudeInput < 0 ? orangeButton : standardButton);
+            }
 
             Vector2 origin = moveFinger < 0 ? new Vector2(87, 637) : new Vector2(stickOrigin.x / scale, 720 - stickOrigin.y / scale);
             DrawDisk(origin, 52, pad);
