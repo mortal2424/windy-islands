@@ -177,6 +177,8 @@ namespace WindyIslands.Preview
             camera.gameObject.AddComponent<AudioListener>();
             var adventure = player.AddComponent<VillageAdventure>();
             BuildChapterArt(adventure);
+            adventure.BindRewardOutfits(CoverOutfits.BuildRewards(actors));
+            tokens.AddRange(BuildHarvestApples());
             adventure.Configure(actors, gliders, tokens.ToArray(), coverOutfits, residents, mill,
                 beacon, music, reward, camera, Vector(document.spawn));
         }

@@ -132,7 +132,7 @@ namespace WindyIslands.Preview
                 PlayerPrefs.SetInt(SavePrefix + "FlightHoops", hoopMask);
                 PlayerPrefs.Save();
                 if (reward) reward.Play();
-                ShowNotice(hoopMask == 7 ? "Воздушная почта доставлена!" : "Письмо подхвачено!");
+                ShowNotice(hoopMask == 7 ? "Открыт комплект «Воздушная почта»!" : "Письмо подхвачено!");
             }
         }
     }

@@ -87,7 +87,6 @@ namespace WindyIslands.Preview
             controller = gameObject.AddComponent<CharacterController>();
             gameObject.layer = 2;
             uprightAnimals = System.Array.ConvertAll(animals, animal => animal.GetComponent<UprightAnimal>());
-            LoadAppearanceAndSettings();
             controller.height = 1.32f;
             controller.radius = 0.29f;
             controller.center = Vector3.up * 0.66f;
@@ -108,6 +107,7 @@ namespace WindyIslands.Preview
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointY", beaconLit ? unlocked.y : start.y),
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointZ", beaconLit ? unlocked.z : start.z));
             CreateWindChapter();
+            LoadAppearanceAndSettings();
             Respawn(start);
             PlaceCamera(1f);
             SetPaused(true);
@@ -398,6 +398,7 @@ namespace WindyIslands.Preview
         {
             if (token.name.StartsWith("Feather ")) feathers++;
             else if (token.name.StartsWith("Bell ")) bells++;
+            else if (token.name.StartsWith("Apple ")) apples++;
             else compass = true;
         }
 
@@ -411,6 +412,8 @@ namespace WindyIslands.Preview
                 if ((token.position - transform.position - Vector3.up * 0.65f).sqrMagnitude > 1.05f * 1.05f)
                     continue;
                 Count(token);
+                if (token.name.StartsWith("Apple "))
+                    ShowNotice(apples == AppleGoal ? "Открыт комплект «Праздник урожая»!" : $"Яблоки · {apples}/{AppleGoal}");
                 token.gameObject.SetActive(false);
                 PlayerPrefs.SetInt(SavePrefix + token.name, 1);
                 PlayerPrefs.Save();
@@ -423,7 +426,7 @@ namespace WindyIslands.Preview
                 SaveCheckpoint(Lighthouse + new Vector3(0, 0.35f, -2.3f));
                 PlayerPrefs.SetInt(SavePrefix + "Beacon", 1);
                 PlayerPrefs.Save();
-                ShowNotice("Маяк зажжён!");
+                ShowNotice("Маяк зажжён! Открыт «Ночной обход»");
                 if (reward) reward.Play();
             }
         }

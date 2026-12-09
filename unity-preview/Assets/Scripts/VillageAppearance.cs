@@ -6,9 +6,26 @@ namespace WindyIslands.Preview
 {
     public sealed partial class VillageAdventure
     {
-        public const string ReleaseVersion = "1.1.2";
-        public const int BuildVersionCode = 26;
-        static readonly string[] CoverCostumeNames = { "Авиатор", "Жёлтый дождевик" };
+        public const string ReleaseVersion = "1.2.0";
+        public const int BuildVersionCode = 27;
+        internal static readonly string[,] CostumeNames = {
+            { "Авиатор", "Без костюма", "Смотритель маяка", "Почтовый курьер", "Пасечник" },
+            { "Жёлтый дождевик", "Без костюма", "Звездочёт", "Начальница почты", "Садовница" }
+        };
+        [SerializeField] Transform[] rewardOutfits;
+        public void BindRewardOutfits(Transform[] rewards) => rewardOutfits = rewards;
+        int browsingStyle;
+        int apples;
+        const int AppleGoal = 5;
+        int StyleCount => rewardOutfits != null && rewardOutfits.Length == 6 ? 5 : 2;
+        bool Unlocked(int style) => style < 2 || style == 2 && beaconLit || style == 3 && hoopMask == 7 || style == 4 && apples >= AppleGoal;
+
+        string UnlockHint(int style)
+        {
+            if (style == 2) return "Зажги маяк за мостом";
+            if (style == 3) return $"Доставь письма · {((hoopMask & 1) + ((hoopMask >> 1) & 1) + ((hoopMask >> 2) & 1))}/3";
+            return $"Собери яблоки на террасах · {apples}/{AppleGoal}";
+        }
         readonly int[] costume = new int[2];
         int dressing;
         const string CameraZoomKey = "CameraZoom";
@@ -80,7 +97,10 @@ namespace WindyIslands.Preview
         {
             if (HasCostumes)
                 for (int species = 0; species < animals.Length; species++)
-                    SelectOutfit(species, Mathf.Clamp(PlayerPrefs.GetInt(SavePrefix + "CoverCostume" + species, 0), 0, 1));
+                {
+                    int saved = PlayerPrefs.GetInt(SavePrefix + "CoverCostume" + species);
+                    SelectOutfit(species, saved >= 0 && saved < StyleCount && Unlocked(saved) ? saved : 0);
+                }
             music.volume = PlayerPrefs.GetFloat(SavePrefix + "Music", 0.65f);
             reward.volume = PlayerPrefs.GetFloat(SavePrefix + "Effects", 0.75f);
             playFieldOfView = followCamera.fieldOfView;
@@ -101,11 +121,19 @@ namespace WindyIslands.Preview
         void SelectOutfit(int species, int style)
         {
             costume[species] = style;
+            ApplyOutfit(species, style);
+        }
+
+        void ApplyOutfit(int species, int style)
+        {
             outfits[species].gameObject.SetActive(style == 0);
+            for (int index = 2; index < StyleCount; index++)
+                rewardOutfits[(index - 2) * 2 + species].gameObject.SetActive(index == style);
         }
 
         void SetPaused(bool value)
         {
+            if (wardrobeOpen && HasCostumes) ApplyOutfit(dressing, costume[dressing]);
             paused = value;
             settingsOpen = false;
             menuSlot = 0;

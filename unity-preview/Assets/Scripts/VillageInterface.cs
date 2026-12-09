@@ -13,7 +13,7 @@ namespace WindyIslands.Preview
         readonly Texture2D[] portraits = new Texture2D[2];
         Texture2D cover, panel, progressPanel, portraitFrame, activePortrait, pad, grip, action, activeAction;
         GUIStyle standardButton, orangeButton, header, label, subtitle, caption, credits;
-        Texture2D jumpGlyph, glideGlyph;
+        Texture2D jumpGlyph, glideGlyph, hangerGlyph, lockGlyph;
         bool settingsOpen;
         bool played;
         bool menuNavigation;
@@ -104,6 +104,8 @@ namespace WindyIslands.Preview
             GUI.Label(new Rect(32, 18, 365, 28), ChapterGoal(goal), label);
             if (Time.time >= noticeUntil && knotsFreed < KnotSites.Length)
                 status = "Шквал связал ветер. Подойди и нажми «Порыв».";
+            if (Time.time >= noticeUntil && transform.position.z < -25 && apples < AppleGoal)
+                status = $"Праздник урожая · собери яблоки {apples}/{AppleGoal}";
             GUI.Label(new Rect(32, 45, 365, 21), status, subtitle);
 
             for (int species = 0; species < portraits.Length; species++)
@@ -115,13 +117,17 @@ namespace WindyIslands.Preview
                 if (GUI.Button(tile, new GUIContent("", species == 0 ? "Енот" : "Капибара"), GUIStyle.none) && species != leader)
                     Swap();
             }
-            if (GUI.Button(new Rect(width - 231, 14, 108, 62), "Герои", orangeButton))
+            var wardrobeButton = new Rect(width - 231, 14, 108, 62);
+            if (GUI.Button(wardrobeButton, new GUIContent("", "Гардероб"), orangeButton))
             {
                 SetPaused(true);
                 wardrobeOpen = true;
                 dressing = leader;
+                browsingStyle = costume[dressing];
                 FrameOutfit();
             }
+            GUI.DrawTexture(new Rect(wardrobeButton.center.x - 18, 16, 36, 33), hangerGlyph);
+            GUI.Label(new Rect(wardrobeButton.x, 49, wardrobeButton.width, 20), "Гардероб", caption);
             if (GUI.Button(new Rect(width - 114, 14, 102, 62), "Меню", standardButton)) SetPaused(true);
             DrawResidentGreeting();
             if (GUI.Button(PulseRect(width), "Порыв", orangeButton) && !Application.isMobilePlatform) pulseRequested = true;
@@ -160,21 +166,37 @@ namespace WindyIslands.Preview
 
         void DrawWardrobe(float width)
         {
-            DrawPanel(new Rect(width - 326, 230, 308, HasCostumes ? 260 : 184), panel, 24);
-            GUILayout.BeginArea(new Rect(width - 311, 242, 278, HasCostumes ? 229 : 155));
-            GUILayout.Label("Гардероб", header);
-            GUILayout.Label("Герой", menuNavigation && menuSlot == 0 ? subtitle : label);
-            int selected = CycleRow(dressing == 0 ? "Енот" : "Капибара", dressing, 2);
-            if (selected != dressing) ChooseHero(selected);
-            if (HasCostumes)
-            {
-                GUILayout.Label("Костюм", menuNavigation && menuSlot == 1 ? subtitle : label);
-                int outfit = CycleRow(costume[dressing] == 0 ? CoverCostumeNames[dressing] : "Без костюма", costume[dressing], 2);
-                if (outfit != costume[dressing]) ChooseCostume(outfit);
-            }
-            if (MenuButton("В игру", true, HasCostumes ? 2 : 1)) ResumeAdventure();
+            float left = width - 442f;
+            DrawPanel(new Rect(left, 106, 427, 507), panel, 24);
+            GUI.Label(new Rect(left + 18, 118, 390, 44), "Гардероб", header);
+            GUILayout.BeginArea(new Rect(left + 18, 168, 391, 48));
+            int hero = CycleRow(dressing == 0 ? "Енот" : "Капибара", dressing, 2);
+            if (hero != dressing) ChooseHero(hero);
             GUILayout.EndArea();
+            for (int style = 0; style < StyleCount; style++)
+            {
+                var tile = new Rect(left + 17 + style % 3 * 132, 229 + style / 3 * 130, 125, 121);
+                DrawPanel(tile, browsingStyle == style ? activePortrait : portraitFrame, 10);
+                var icon = wardrobeIcons[dressing, style];
+                if (icon)
+                    GUI.DrawTexture(new Rect(tile.x + 4, tile.y + 3, 117, 88), icon, ScaleMode.ScaleToFit);
+                GUI.Label(new Rect(tile.x + 1, tile.y + 89, 123, 28), CostumeNames[dressing, style], caption);
+                if (!Unlocked(style))
+                {
+                    DrawPanel(new Rect(tile.x + 5, tile.y + 5, 24, 24), progressPanel, 5);
+                    GUI.DrawTexture(new Rect(tile.x + 5, tile.y + 5, 24, 24), lockGlyph);
+                }
+                if (GUI.Button(tile, GUIContent.none, GUIStyle.none)) ChooseCostume(style);
+            }
+            string detail = Unlocked(browsingStyle) ? "Надето · " + CostumeNames[dressing, costume[dressing]]
+                : "Закрыто · " + UnlockHint(browsingStyle);
+            GUI.Label(new Rect(left + 19, 484, 390, 27), Collections[browsingStyle], subtitle);
+            GUI.Label(new Rect(left + 19, 512, 390, 27), detail, label);
+            if (GUI.Button(new Rect(left + 18, 547, 391, 48), "В игру", orangeButton)) ResumeAdventure();
         }
+
+        static readonly string[] Collections = { "Гардероб", "Гардероб", "Ночной обход маяка", "Воздушная почта", "Праздник урожая" };
+        readonly Texture2D[,] wardrobeIcons = new Texture2D[2, 5];
 
         int CycleRow(string value, int index, int count)
         {
@@ -227,7 +249,7 @@ namespace WindyIslands.Preview
                 int step = horizontal != 0 ? horizontal : select ? 1 : 0;
                 if (menuSlot == 0 && step != 0) ChooseHero(1 - dressing);
                 if (HasCostumes && menuSlot == 1 && step != 0)
-                    ChooseCostume(1 - costume[dressing]);
+                    ChooseCostume((browsingStyle + step + StyleCount) % StyleCount);
                 if (menuSlot == (HasCostumes ? 2 : 1) && select) ResumeAdventure();
                 return;
             }
@@ -288,12 +310,20 @@ namespace WindyIslands.Preview
 
         void ChooseHero(int species)
         {
+            if (HasCostumes) ApplyOutfit(dressing, costume[dressing]);
             dressing = species;
+            browsingStyle = costume[species];
             if (leader != dressing) Swap();
         }
 
         void ChooseCostume(int outfit)
         {
+            browsingStyle = outfit;
+            if (!Unlocked(outfit))
+            {
+                ApplyOutfit(dressing, outfit);
+                return;
+            }
             SelectOutfit(dressing, outfit);
             PlayerPrefs.SetInt(SavePrefix + "CoverCostume" + dressing, outfit);
             PlayerPrefs.Save();
@@ -351,6 +381,9 @@ namespace WindyIslands.Preview
 
         void CreateInterface()
         {
+            for (int hero = 0; hero < 2; hero++)
+                for (int style = 0; style < StyleCount; style++)
+                    wardrobeIcons[hero,style] = Resources.Load<Texture2D>($"WardrobeIcons/{hero}-{style}");
             cover = Resources.Load<Texture2D>("AdventureUI/cover");
             portraits[0] = Resources.Load<Texture2D>("AdventureUI/portrait-raccoon");
             portraits[1] = Resources.Load<Texture2D>("AdventureUI/portrait-capybara");
@@ -362,6 +395,12 @@ namespace WindyIslands.Preview
             grip = Surface(23, new Color32(92, 130, 153, 223), Edge);
             action = Surface(44, new Color32(36, 71, 96, 222), Edge);
             activeAction = Surface(44, new Color32(222, 120, 71, 242), Edge);
+            hangerGlyph = Glyph(new Vector2(17,12),new Vector2(21,8),new Vector2(21,8),new Vector2(27,10),
+                new Vector2(27,10),new Vector2(24,17),new Vector2(24,17),new Vector2(24,20),
+                new Vector2(24,20),new Vector2(4,31),new Vector2(4,31),new Vector2(42,31),new Vector2(42,31),new Vector2(24,20));
+            lockGlyph = Glyph(new Vector2(13,20),new Vector2(34,20),new Vector2(34,20),new Vector2(34,35),
+                new Vector2(34,35),new Vector2(13,35),new Vector2(13,35),new Vector2(13,20),new Vector2(17,20),new Vector2(17,13),
+                new Vector2(17,13),new Vector2(22,9),new Vector2(22,9),new Vector2(29,13),new Vector2(29,13),new Vector2(29,20));
             jumpGlyph = Glyph(new Vector2(11, 23), new Vector2(23, 10),
                 new Vector2(23, 10), new Vector2(35, 23), new Vector2(23, 10), new Vector2(23, 36));
             glideGlyph = Glyph(new Vector2(3, 22), new Vector2(23, 8), new Vector2(23, 8), new Vector2(43, 22),

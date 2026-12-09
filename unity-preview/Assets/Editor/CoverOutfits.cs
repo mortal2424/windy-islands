@@ -7,7 +7,7 @@ namespace WindyIslands.Preview
 {
     public static partial class BuildPreview
     {
-        static class CoverOutfits
+        static partial class CoverOutfits
         {
             const string WovenGrain = "aviator-woven-grain";
             const string LeatherGrain = "aviator-leather-grain";
@@ -466,12 +466,26 @@ namespace WindyIslands.Preview
                 }
                 var bindPoses = shell.bindposes;
                 shell.Clear();
-                shell.SetVertices(vertices);
-                shell.SetNormals(normals);
-                shell.SetUVs(0, uv);
+                // The body is much larger than a vest. Keep only vertices touched by the cut.
+                var remap = new int[vertices.Count];
+                var used = new List<int>();
+                for (int i = 0; i < garmentFaces.Count; i++)
+                {
+                    int source = garmentFaces[i];
+                    if (remap[source] == 0)
+                    {
+                        used.Add(source);
+                        remap[source] = used.Count;
+                    }
+                    garmentFaces[i] = remap[source] - 1;
+                }
+                shell.SetVertices(used.ConvertAll(index => vertices[index]));
+                shell.SetNormals(used.ConvertAll(index => normals[index]));
+                shell.SetUVs(0, used.ConvertAll(index => uv[index]));
                 shell.bindposes = bindPoses;
-                shell.boneWeights = weights.ToArray();
+                shell.boneWeights = used.ConvertAll(index => weights[index]).ToArray();
                 shell.SetTriangles(garmentFaces, 0);
+                shell.RecalculateTangents();
 
                 // Use the same bind poses, bone weights and world transform as the underlying fur.
                 Transform clothing = Child(body.transform.parent, name);
