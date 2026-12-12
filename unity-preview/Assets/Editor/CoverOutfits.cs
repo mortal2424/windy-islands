@@ -24,7 +24,6 @@ namespace WindyIslands.Preview
                 var lensGlint = Fabric("cover-lens-highlight", new Color32(176, 220, 231, 255), smoothness: .7f);
                 var whisker = Fabric("muzzle-whiskers", new Color32(178, 157, 131, 255), smoothness: .25f);
                 AddWhiskers(raccoon, whisker, .20f);
-                AddWhiskers(capybara, whisker, .16f);
                 return new[] {
                     Aviator(raccoon, gold, deepGold, leather, brass, lens, lensGlint, out aviatorPack),
                     Raincoat(capybara, rainYellow, rainEdge, leather)

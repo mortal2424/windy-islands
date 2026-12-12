@@ -113,7 +113,7 @@ namespace WindyIslands.Preview
                 meshAssets[index] = SaveAsset(meshAssets[index], $"dynamic-mesh-{index:0000}.asset");
 
             if (adventure) ClearBridgeDecks(document, meshAssets);
-            AddScenery(document.objects, meshAssets, materials, groups[0]);
+            AddScenery(document.objects, meshAssets, materials, groups[0], adventure ? document.materials : null);
             foreach (var item in document.objects)
             {
                 if (item.group == 0) continue;
@@ -210,7 +210,7 @@ namespace WindyIslands.Preview
             return value;
         }
 
-        static void AddScenery(ObjectData[] objects, Mesh[] meshes, Material[] materials, Transform parent)
+        static void AddScenery(ObjectData[] objects, Mesh[] meshes, Material[] materials, Transform parent, MaterialData[] solidSources)
         {
             var batches = new Dictionary<(Vector2Int cell, int material, bool shadows), List<CombineInstance>>();
             foreach (var item in objects)
@@ -236,9 +236,13 @@ namespace WindyIslands.Preview
                 var name = $"Terrain {key.cell.x} {key.cell.y} {key.material} {(key.shadows ? 1 : 0)}";
                 var scenery = new GameObject(name);
                 scenery.transform.SetParent(parent, false);
-                scenery.AddComponent<MeshFilter>().sharedMesh = SaveAsset(mesh, name + ".asset");
+                mesh = SaveAsset(mesh, name + ".asset");
+                scenery.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = scenery.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = materials[key.material];
+                if (solidSources != null && solidSources[key.material].main is
+                    "oak.png" or "tiles.png" or "clay.png" or "plaster.png" or "limestone.png")
+                    scenery.AddComponent<MeshCollider>().sharedMesh = mesh;
                 renderer.shadowCastingMode = key.shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             }
         }

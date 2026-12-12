@@ -119,6 +119,7 @@ namespace WindyIslands.Preview
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointX", beaconLit ? unlocked.x : start.x),
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointY", beaconLit ? unlocked.y : start.y),
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointZ", beaconLit ? unlocked.z : start.z));
+            LoadExpeditions();
             CreateWindChapter();
             LoadAppearanceAndSettings();
             RestoreJourney();
@@ -204,7 +205,7 @@ namespace WindyIslands.Preview
                 Leader.rotation = Quaternion.Slerp(Leader.rotation, Quaternion.LookRotation(direction), dt * 13f);
 
             if (transform.position.y < -9f)
-                Respawn(checkpoint);
+                Respawn(CurrentIsland >= 0 ? ExpeditionEntry(CurrentIsland) : checkpoint);
             Leader.position = transform.position;
             wings[leader].SetDeployed(gliding);
             Vector3 previousCompanion = Companion.position;
@@ -218,6 +219,7 @@ namespace WindyIslands.Preview
             if (windmill) windmill.Rotate(0, 0, 13.75f * dt, Space.World);
             PlaceCamera(1f - Mathf.Exp(-10f * dt));
             UpdateWindChapter();
+            UpdateExpeditions();
             Collect(dt);
             if (controller.isGrounded)
             {
@@ -250,6 +252,7 @@ namespace WindyIslands.Preview
                 if (touch.fingerId == lookFinger) lookFinger = -1;
                 if (touch.fingerId == moveFinger) { moveFinger = -1; stick = Vector2.zero; }
                 if (touch.fingerId == altitudeFinger) { altitudeFinger = -1; altitudeInput = 0; }
+                if (ExpeditionTouch(point, screenWidth)) return;
                 if (PulseRect(screenWidth).Contains(point)) { pulseRequested = true; return; }
                 if (gliding && (LiftRect(screenWidth, true).Contains(point) || LiftRect(screenWidth, false).Contains(point)))
                 {
@@ -335,6 +338,14 @@ namespace WindyIslands.Preview
             }
         }
 
+        static readonly Vector3[] FormationSlots = {
+            new Vector3(1.15f, 0, -.25f), new Vector3(-1.15f, 0, -.25f),
+            Vector3.back * 1.35f, Vector3.forward * 1.35f
+        };
+
+        static float HorizontalDistance(Vector3 a, Vector3 b) =>
+            new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
         void Follow(float dt)
         {
             trail.Enqueue(new Footstep {
@@ -342,19 +353,36 @@ namespace WindyIslands.Preview
             });
             while (trail.Count > 0 && trail.Peek().Time <= travelTime - 0.65f)
                 delayedStep = trail.Dequeue();
-            Vector3 target = delayedStep.Position;
-            Vector3 lateral = delayedStep.Facing * new Vector3(1.05f, 0, 0);
-            if (!delayedStep.Airborne && Physics.Raycast(target + lateral + Vector3.up * 0.24f, Vector3.down,
-                out RaycastHit landing, 0.55f, 1) && landing.normal.y > 0.65f)
-                target = landing.point;
             Vector3 previous = Companion.position;
-            float catchUpSpeed = (delayedStep.Gliding ? 9.2f : 6.3f) * dt;
-            Vector3 step = Vector3.MoveTowards(previous, target, catchUpSpeed);
-            Vector3 shoulder = Vector3.up * 0.48f;
-            if (Physics.Linecast(previous + shoulder, step + shoulder, 1))
-                step = Vector3.MoveTowards(previous, delayedStep.Position, catchUpSpeed);
-            if (!Physics.Linecast(previous + shoulder, step + shoulder, 1))
-                Companion.position = step;
+            Vector3 target = delayedStep.Position;
+            bool found = false;
+            foreach (Vector3 offset in FormationSlots)
+            {
+                Vector3 candidate = delayedStep.Position + delayedStep.Facing * offset;
+                if (!delayedStep.Airborne)
+                {
+                    if (!Physics.Raycast(candidate + Vector3.up * .6f, Vector3.down, out var floor, 1.3f, 1,
+                        QueryTriggerInteraction.Ignore) || floor.normal.y < .68f) continue;
+                    candidate = floor.point;
+                }
+                if (HorizontalDistance(candidate, Leader.position) < .85f ||
+                    Physics.CheckCapsule(candidate + Vector3.up * .31f, candidate + Vector3.up * 1.04f,
+                        .25f, 1, QueryTriggerInteraction.Ignore)) continue;
+                target = candidate;
+                found = true;
+                break;
+            }
+            // In a narrow passage follow the cleared trail, leaving the last step free for the leader.
+            if (found || HorizontalDistance(target, Leader.position) >= .95f)
+            {
+                Vector3 step = Vector3.MoveTowards(previous, target, (delayedStep.Gliding ? 10f : 7f) * dt);
+                Vector3 delta = step - previous;
+                if ((HorizontalDistance(step, Leader.position) >= .80f ||
+                     HorizontalDistance(step, Leader.position) > HorizontalDistance(previous, Leader.position)) &&
+                    !Physics.SphereCast(previous + Vector3.up * .6f, .23f, delta.normalized,
+                        out _, delta.magnitude, 1, QueryTriggerInteraction.Ignore))
+                    Companion.position = step;
+            }
             Companion.rotation = Quaternion.Slerp(Companion.rotation, delayedStep.Facing, dt * 8f);
             wings[1 - leader].SetDeployed(delayedStep.Gliding);
         }

@@ -36,7 +36,7 @@ namespace WindyIslands.Preview
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             if (wardrobeOpen) DrawWardrobe(width);
             else if (paused) DrawMainMenu(width, scale);
-            else DrawVillageHud(width, scale);
+            else { DrawVillageHud(width, scale); DrawExpeditions(width, scale); }
             GUI.matrix = previous;
         }
 

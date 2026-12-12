@@ -112,7 +112,7 @@ namespace WindyIslands.Preview
                 text.alignment = TextAlignment.Center;
             }
 
-            VillageResident[] residents = VillageLiving.Build();
+            VillageResident[] residents = VillageLiving.Build(out Transform[] ducklings, out Transform[] channels);
 
             var tokens = new List<Transform>();
             var rack = new Transform[6];
@@ -176,6 +176,7 @@ namespace WindyIslands.Preview
             reward.playOnAwake = false;
             camera.gameObject.AddComponent<AudioListener>();
             var adventure = player.AddComponent<VillageAdventure>();
+            adventure.BindExpeditions(ducklings, channels);
             BuildChapterArt(adventure);
             adventure.BindRewardOutfits(CoverOutfits.BuildRewards(actors));
             tokens.AddRange(BuildHarvestApples());

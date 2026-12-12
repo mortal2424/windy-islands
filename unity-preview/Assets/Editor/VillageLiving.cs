@@ -8,19 +8,22 @@ namespace WindyIslands.Preview
 {
     public static partial class BuildPreview
     {
-        static class VillageLiving
+        static partial class VillageLiving
         {
             static readonly Vector3 IslandCenter = new Vector3(60f, 0f, -3f);
             static readonly Vector3 PondCenter = new Vector3(63f, .065f, .6f);
 
-            public static VillageResident[] Build()
+            public static VillageResident[] Build(out Transform[] ducklings, out Transform[] channels)
             {
                 var place = new VillageBuilder();
                 place.BuildDistrict();
+                place.BuildExpeditions();
+                ducklings = place.Ducklings;
+                channels = place.Channels;
                 return place.AddResidents();
             }
 
-            sealed class VillageBuilder
+            sealed partial class VillageBuilder
             {
                 readonly Transform root;
                 readonly Transform landmarks;
@@ -122,6 +125,7 @@ namespace WindyIslands.Preview
                     Box(post, new Vector3(0,1.01f,-.22f), new Vector3(.25f,.15f,.026f), cream);
                     foreach (int side in new[] {-1,1})
                         Rod(post, new Vector3(side*.12f,1.075f,-.238f), new Vector3(0,1f,-.238f), .009f, rust);
+                    Solid(post, new Vector3(0,.65f,0), new Vector3(.55f,1.3f,.42f));
                     Finish(post);
                     foreach (Vector2 anchor in new[] { new Vector2(-2.8f,-9.5f), new Vector2(3.7f,-10f),
                                  new Vector2(-11.5f,-4.5f), new Vector2(58f,-4.5f), new Vector2(64f,3.7f) })
@@ -144,7 +148,8 @@ namespace WindyIslands.Preview
                                 Ball(bed, tip + Vector3.up * bud * .034f, Vector3.one * (.073f - bud * .012f),
                                     i % 3 == 0 ? white : petal);
                         }
-                        Finish(bed);
+                        Solid(bed, new Vector3(0,.08f,0), new Vector3(1.26f,.16f,.49f));
+                    Finish(bed);
                     }
                 }
 
@@ -252,6 +257,9 @@ namespace WindyIslands.Preview
                     {
                         var slope = Quaternion.Euler(0, 0, -side * 27f);
                         var eave = new Vector3(side * .855f, height + .44f, 0);
+                        var roof = Child(home, "Скат крыши");
+                        roof.SetLocalPositionAndRotation(eave, slope);
+                        Solid(roof, Vector3.zero, new Vector3(1.93f, .145f, 3.22f));
                         Box(home, eave, new Vector3(1.93f, .145f, 3.22f), clay, slope);
                         for (int tile = 0; tile < 12; tile++)
                             Rod(home, eave + slope * new Vector3(-.95f, .078f, -1.48f + tile * .27f),
@@ -342,6 +350,7 @@ namespace WindyIslands.Preview
                 void Tree(Transform group, Vector3 at, int index)
                 {
                     float size = .90f + .16f * (index % 3);
+                    Solid(group, at + new Vector3(0,.8f,0) * size, new Vector3(.33f,1.6f,.33f) * size);
                     Rod(group, at, at + new Vector3(.15f, 1.6f * size, -.08f), .19f * size, bark);
                     for (int bough = 0; bough < 6; bough++)
                     {
@@ -390,6 +399,7 @@ namespace WindyIslands.Preview
                     }
                     Box(seat, new Vector3(0, .43f, 0), new Vector3(1.58f, .086f, .50f), wood);
                     Box(seat, new Vector3(0, .67f, -.20f), new Vector3(1.58f, .18f, .063f), wood);
+                    Solid(seat, new Vector3(0,.25f,0), new Vector3(1.58f,.5f,.50f));
                     Finish(seat);
                 }
 
@@ -402,6 +412,7 @@ namespace WindyIslands.Preview
                     Box(lamp, new Vector3(.28f, 1.61f, 0), new Vector3(.18f, .21f, .18f), glass);
                     Box(lamp, new Vector3(.28f, 1.73f, 0), new Vector3(.26f, .06f, .26f), teal);
                     Box(lamp, new Vector3(.28f, 1.50f, 0), new Vector3(.21f, .044f, .21f), teal);
+                    Solid(lamp, new Vector3(0,.90f,0), new Vector3(.13f,1.8f,.13f));
                     Finish(lamp);
                 }
 
