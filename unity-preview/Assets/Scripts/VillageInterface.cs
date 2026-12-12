@@ -16,6 +16,7 @@ namespace WindyIslands.Preview
         Texture2D jumpGlyph, glideGlyph, hangerGlyph, lockGlyph;
         bool settingsOpen;
         bool played;
+        float savedMessageUntil;
         bool menuNavigation;
         int menuSlot;
         Vector2Int priorDirection;
@@ -55,7 +56,7 @@ namespace WindyIslands.Preview
             GUI.color = new Color32(13, 36, 54, 90);
             GUI.DrawTexture(new Rect(0, 0, width, 720), Texture2D.whiteTexture);
             GUI.color = previous;
-            float panelHeight = settingsOpen ? 493 : 442;
+            float panelHeight = settingsOpen ? 493 : played ? 498 : 442;
             float left = MainMenuLeft(Screen.safeArea.xMin, scale);
             DrawPanel(new Rect(left, 139, 320, panelHeight), panel, 24);
             GUILayout.BeginArea(new Rect(left + 15f, 154, 290, panelHeight - 28));
@@ -82,9 +83,10 @@ namespace WindyIslands.Preview
                 GUILayout.Label("Глава 1 · Три узла Шквала", subtitle);
                 GUILayout.Label("Спасая гнездо от бури, ворон Шквал связал ветер. Распутай три узла и верни свет маяку.", label);
                 GUILayout.Space(6);
-                if (MenuButton(played ? "Продолжить" : "Играть", true, 0)) ResumeAdventure();
-                if (MenuButton("Настройки", false, 1)) OpenSettings(true);
-                if (MenuButton(updateLabel, false, 2)) RequestUpdate();
+                if (MenuButton(played || canContinue ? "Продолжить" : "Играть", true, 0)) ResumeAdventure();
+                if (played && MenuButton(Time.unscaledTime < savedMessageUntil ? "Игра сохранена" : "Сохранить игру", false, 1)) SaveFromMenu();
+                if (MenuButton("Настройки", false, played ? 2 : 1)) OpenSettings(true);
+                if (MenuButton(updateLabel, false, played ? 3 : 2)) RequestUpdate();
                 int letters = (hoopMask & 1) + ((hoopMask >> 1) & 1) + ((hoopMask >> 2) & 1);
                 GUILayout.Label($"Воздушная почта · {letters}/3", subtitle);
                 GUILayout.Label("Пролети через золотые обручи и собери письма.", label);
@@ -228,7 +230,7 @@ namespace WindyIslands.Preview
         {
             Vector2 axis = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
             var direction = new Vector2Int(AxisStep(axis.x), AxisStep(axis.y));
-            int rows = wardrobeOpen && !HasCostumes ? 2 : settingsOpen ? 6 : 3;
+            int rows = wardrobeOpen ? (HasCostumes ? 3 : 2) : settingsOpen ? 6 : played ? 4 : 3;
             if (direction.y != 0 && direction.y != priorDirection.y)
             {
                 menuNavigation = true;
@@ -274,7 +276,8 @@ namespace WindyIslands.Preview
             }
             if (!select) return;
             if (menuSlot == 0) ResumeAdventure();
-            else if (menuSlot == 1) OpenSettings(true);
+            else if (played && menuSlot == 1) SaveFromMenu();
+            else if (menuSlot == (played ? 2 : 1)) OpenSettings(true);
             else RequestUpdate();
         }
 
@@ -289,10 +292,17 @@ namespace WindyIslands.Preview
             return next;
         }
 
+        void SaveFromMenu()
+        {
+            SaveJourney();
+            savedMessageUntil = Time.unscaledTime + 3f;
+        }
+
         void ResumeAdventure()
         {
             played = true;
             SetPaused(false);
+            SaveJourney();
         }
 
         void OpenSettings(bool value)

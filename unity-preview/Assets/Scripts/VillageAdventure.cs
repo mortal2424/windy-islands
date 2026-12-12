@@ -36,6 +36,19 @@ namespace WindyIslands.Preview
         CharacterController controller;
         UprightAnimal[] uprightAnimals;
         Footstep delayedStep;
+        const string ResumeKey = SavePrefix + "ResumePointV1";
+        [System.Serializable]
+        sealed class ResumePoint
+        {
+            public int version;
+            public Vector3 position;
+            public float facing, heading, pitch;
+        }
+        Vector3 lastGround;
+        float lastFacing;
+        float nextAutosave;
+        string previousResume;
+        bool canContinue;
         Vector3 checkpoint;
         Vector3 velocity;
         float heading;
@@ -108,7 +121,7 @@ namespace WindyIslands.Preview
                 PlayerPrefs.GetFloat(SavePrefix + "CheckpointZ", beaconLit ? unlocked.z : start.z));
             CreateWindChapter();
             LoadAppearanceAndSettings();
-            Respawn(start);
+            RestoreJourney();
             PlaceCamera(1f);
             SetPaused(true);
             StartCoroutine(CheckUnityUpdate());
@@ -123,8 +136,8 @@ namespace WindyIslands.Preview
                 else if (settingsOpen) OpenSettings(false);
                 else
                 {
-                    if (paused) played = true;
-                    SetPaused(!paused);
+                    if (paused) ResumeAdventure();
+                    else SetPaused(true);
                 }
             }
             if (paused)
@@ -207,7 +220,12 @@ namespace WindyIslands.Preview
             UpdateWindChapter();
             Collect(dt);
             if (controller.isGrounded)
+            {
+                lastGround = transform.position;
+                lastFacing = Leader.eulerAngles.y;
                 CheckDistrict();
+            }
+            if (Time.unscaledTime >= nextAutosave) SaveJourney();
         }
 
         void ReadTouch()
@@ -370,6 +388,8 @@ namespace WindyIslands.Preview
 
         void Respawn(Vector3 destination)
         {
+            lastGround = destination;
+            lastFacing = 0f;
             MoveController(destination);
             velocity = Vector3.zero;
             gliding = false;
@@ -451,6 +471,55 @@ namespace WindyIslands.Preview
             PlayerPrefs.Save();
             ShowNotice(name + " · ищи золотой колокольчик");
         }
+
+        void RestoreJourney()
+        {
+            // Earlier versions saved quests immediately and only recorded positions at checkpoints.
+            canContinue = PlayerPrefs.HasKey(SavePrefix + "CheckpointX") || beaconLit || knotsFreed > 0 ||
+                hoopMask != 0 || feathers + bells + apples > 0 || compass;
+            previousResume = PlayerPrefs.GetString(ResumeKey, "");
+            ResumePoint saved = null;
+            if (previousResume.Length > 0)
+            {
+                try { saved = JsonUtility.FromJson<ResumePoint>(previousResume); }
+                catch (System.ArgumentException) { /* Recover at the last checkpoint. */ }
+            }
+            if (saved == null || saved.version != 1 || !float.IsFinite(saved.position.sqrMagnitude) ||
+                !float.IsFinite(saved.facing) || !float.IsFinite(saved.heading) || !float.IsFinite(saved.pitch))
+            {
+                Respawn(canContinue ? checkpoint : start);
+                return;
+            }
+            canContinue = true;
+            Respawn(saved.position);
+            lastFacing = saved.facing;
+            Leader.rotation = Quaternion.Euler(0f, lastFacing, 0f);
+            heading = saved.heading;
+            pitch = Mathf.Clamp(saved.pitch, 8f, 68f);
+        }
+
+        void SaveJourney()
+        {
+            if (!played || !controller) return;
+            nextAutosave = Time.unscaledTime + 15f;
+            string json = JsonUtility.ToJson(new ResumePoint {
+                version = 1, position = lastGround, facing = lastFacing, heading = heading, pitch = pitch
+            });
+            if (json != previousResume)
+            {
+                PlayerPrefs.SetString(ResumeKey, json);
+                PlayerPrefs.Save();
+                previousResume = json;
+            }
+            canContinue = true;
+        }
+
+        void OnApplicationPause(bool suspended)
+        {
+            if (suspended) SaveJourney();
+        }
+
+        void OnApplicationQuit() => SaveJourney();
 
         void SaveCheckpoint(Vector3 value)
         {
