@@ -17,10 +17,11 @@ namespace WindyIslands.Preview
             {
                 var place = new VillageBuilder();
                 place.BuildDistrict();
+                var residents = place.AddResidents();
                 place.BuildExpeditions();
                 ducklings = place.Ducklings;
                 channels = place.Channels;
-                return place.AddResidents();
+                return residents;
             }
 
             sealed partial class VillageBuilder
@@ -101,8 +102,9 @@ namespace WindyIslands.Preview
                         Tree(trees, at, index++);
                     Bunting(new Vector3(55.2f, 2.9f, -4.32f), new Vector3(55.2f, 2.9f, -1.62f));
                     Bunting(new Vector3(58.4f, 2.9f, -7.85f), new Vector3(64.1f, 2.9f, -7.85f));
-                    TextSign(new Vector3(42.75f, 1.1f, -4.55f), "Сад фонарей →", 0);
-                    TextSign(new Vector3(52.25f, 1.1f, -4.55f), "← К деревне", 0);
+                    TextSign(new Vector3(-4.6f,1.58f,-9.3f), "Деревенская почта", 0);
+                    TextSign(new Vector3(44.45f, 1.42f, -4.55f), "Сад фонарей →", 0);
+                    TextSign(new Vector3(52.25f, 1.42f, -4.55f), "← К деревне", 0);
                     Finish(street);
                     Finish(trees);
                     foreach (var renderer in trees.GetComponentsInChildren<MeshRenderer>())
@@ -451,16 +453,10 @@ namespace WindyIslands.Preview
                     sign.SetPositionAndRotation(at - Vector3.up * at.y, Quaternion.Euler(0, yaw, 0));
                     Rod(sign, Vector3.zero, Vector3.up * (at.y + .24f), .072f, wood);
                     Box(sign, Vector3.up * at.y, new Vector3(1.88f, .37f, .12f), wood);
-                    var label = Child(sign, "Надпись").gameObject.AddComponent<TextMesh>();
-                    label.transform.localPosition = new Vector3(0, at.y, -.068f);
-                    label.text = caption;
-                    label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                    label.GetComponent<MeshRenderer>().sharedMaterial = label.font.material;
-                    label.anchor = TextAnchor.MiddleCenter;
-                    label.alignment = TextAlignment.Center;
-                    label.fontSize = 48;
-                    label.characterSize = .28f;
-                    label.color = new Color32(255, 235, 203, 255);
+                    LetterSign(sign,caption,at,sign.rotation,1.84f,.35f);
+                    Solid(sign,Vector3.up*(at.y*.5f),new Vector3(.13f,at.y,.13f));
+                    Solid(sign,Vector3.up*at.y,new Vector3(1.88f,.37f,.12f));
+                    Finish(sign);
                 }
 
                 public VillageResident[] AddResidents()

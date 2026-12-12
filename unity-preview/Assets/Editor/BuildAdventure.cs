@@ -72,6 +72,21 @@ namespace WindyIslands.Preview
             }
         }
 
+        static void ClearSquareSignSightline(PreviewData document)
+        {
+            // The old square sign and the street lamp line up on the approach from the post office.
+            foreach (SignData sign in document.signs)
+            {
+                if (sign.label != "Площадь") continue;
+                Vector3 center = Vector(sign.position) + Vector3.forward * .081f;
+                foreach (ObjectData item in document.objects)
+                    if (item.group == 0 && Mathf.Abs(item.position[0]-center.x) < .01f &&
+                        Mathf.Abs(item.position[2]-center.z) < .01f)
+                        item.position[0] -= 1.6f;
+                sign.position[0] -= 1.6f;
+            }
+        }
+
         static void ConfigureAdventure(PreviewData document, List<Transform> groups, Mesh[] meshes, Camera camera)
         {
             var colliders = new GameObject("Village collision").transform;
@@ -100,16 +115,9 @@ namespace WindyIslands.Preview
 
             foreach (SignData sign in document.signs)
             {
-                var text = new GameObject("Sign " + sign.label).AddComponent<TextMesh>();
-                text.transform.SetPositionAndRotation(Vector(sign.position), Rotation(sign.rotation));
-                text.text = sign.label;
-                text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                text.GetComponent<MeshRenderer>().sharedMaterial = text.font.material;
-                text.fontSize = 44;
-                text.characterSize = sign.size * 5f;
-                text.color = Tone(sign.color);
-                text.anchor = TextAnchor.MiddleCenter;
-                text.alignment = TextAlignment.Center;
+                Quaternion rotation = Rotation(sign.rotation);
+                Vector3 center = Vector(sign.position) + rotation * Vector3.forward * .081f;
+                LetterSign(colliders,sign.label,center,rotation,2.22f,.45f);
             }
 
             VillageResident[] residents = VillageLiving.Build(out Transform[] ducklings, out Transform[] channels);

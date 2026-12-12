@@ -23,6 +23,7 @@ namespace WindyIslands.Preview
                     {
                         var island = Child(root, VillageAdventure.IslandNames[id]);
                         island.position = VillageAdventure.IslandCenter(id);
+                        TextSign(island.position + new Vector3(-2.1f,1.2f,-6),VillageAdventure.IslandNames[id],-12);
                         Box(island, Vector3.down * .65f, new Vector3(17,1.3f,22), soils[id]);
                         Solid(island, Vector3.down * .65f, new Vector3(17,1.3f,22));
                         for (int i = 0; i < 8; i++)

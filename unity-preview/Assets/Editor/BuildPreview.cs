@@ -112,7 +112,11 @@ namespace WindyIslands.Preview
             foreach (var index in dynamicMeshes)
                 meshAssets[index] = SaveAsset(meshAssets[index], $"dynamic-mesh-{index:0000}.asset");
 
-            if (adventure) ClearBridgeDecks(document, meshAssets);
+            if (adventure)
+            {
+                ClearBridgeDecks(document, meshAssets);
+                ClearSquareSignSightline(document);
+            }
             AddScenery(document.objects, meshAssets, materials, groups[0], adventure ? document.materials : null);
             foreach (var item in document.objects)
             {
@@ -388,7 +392,11 @@ namespace WindyIslands.Preview
                 AssetDatabase.CreateAsset(data, path);
                 return data;
             }
+            // A regenerated mesh can have a new vertex layout under the same asset GUID.
+            // Release the old layout before copying it so the editor also refreshes its GPU data.
+            if (existing is Mesh previousMesh) previousMesh.Clear(false);
             EditorUtility.CopySerialized(data, existing);
+            if (existing is Mesh refreshedMesh) refreshedMesh.UploadMeshData(false);
             UnityEngine.Object.DestroyImmediate(data);
             return existing;
         }
