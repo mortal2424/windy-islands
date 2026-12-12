@@ -107,12 +107,18 @@ namespace WindyIslands.Preview
                         float neckline = collar + .038f * shoulder;
                         if (i == 5)
                         {
-                            // Continuous shoulder straps join the front bib to the raised back panel.
-                            float strap = .043f - Mathf.Abs(x - .128f);
-                            float panelTop = p.z >= 0 ? .605f : .565f;
+                            float front = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.07f, .07f, p.z / h));
+                            float panelTop = Mathf.Lerp(.565f, .605f, front);
                             float bib = Mathf.Min(panelTop - y, .195f - x);
-                            float sides = Mathf.Max(.445f - y, Mathf.Max(bib, strap));
-                            return h * Mathf.Min(y - .132f, neckline - y, sides);
+
+                            // Trace the same band on the front and back of the skinned body.
+                            // As it rises it curves outward until both faces meet over the shoulder.
+                            float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(panelTop - .025f, .728f, y));
+                            float fastening = Mathf.Lerp(.14f, .091f, front);
+                            float center = Mathf.Lerp(fastening, .229f, rise);
+                            float band = Mathf.Min(.034f - Mathf.Abs(x - center), y - (panelTop - .035f));
+                            float denim = Mathf.Max(.445f - y, Mathf.Max(bib, band));
+                            return h * Mathf.Min(y - .132f, denim);
                         }
                         if (cap)
                         {
